@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { AuthTransition } from "./components/AuthTransition";
 import { ToastContainer } from "./components/Toast";
 import { SetupPage } from "./pages/SetupPage";
@@ -61,6 +62,23 @@ export function App() {
 
   const handleToggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
+    const reduced = prefersReducedMotion();
+
+    if (
+      !reduced &&
+      typeof document !== "undefined" &&
+      typeof document.startViewTransition === "function"
+    ) {
+      document.startViewTransition(() => {
+        document.documentElement.setAttribute("data-theme", next);
+        flushSync(() => {
+          setTheme(next);
+        });
+        applyTheme(next);
+      });
+      return;
+    }
+
     setTheme(next);
     applyTheme(next);
   };

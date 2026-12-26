@@ -153,8 +153,36 @@
   color: var(--text-secondary);
 }
 
+/* Theme sweep animation: top-right to bottom-left */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+  animation: lda-theme-sweep 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes lda-theme-sweep {
+  from {
+    clip-path: circle(0% at 100% 0%);
+  }
+  to {
+    clip-path: circle(155% at 100% 0%);
+  }
+}
+
 /* Respect reduced motion preferences strictly */
 @media (prefers-reduced-motion: reduce) {
+  ::view-transition-new(root) {
+    animation-duration: 1ms !important;
+  }
   .anim-auth-enter,
   .anim-workspace-enter,
   .anim-admin-enter,
