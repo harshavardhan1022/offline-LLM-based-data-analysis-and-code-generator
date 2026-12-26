@@ -105,6 +105,7 @@ export function UserWorkspace({
     security: false,
   });
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [photoLightboxOpen, setPhotoLightboxOpen] = useState(false);
   const avatarInputRef = useRef(null);
   const [savingProfile, setSavingProfile] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -159,6 +160,15 @@ export function UserWorkspace({
       setLoadingHistory(false);
     }
   }, [notify]);
+
+  useEffect(() => {
+    if (!photoLightboxOpen) return;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") setPhotoLightboxOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [photoLightboxOpen]);
 
   useEffect(() => {
     loadDatasets();
@@ -497,6 +507,18 @@ export function UserWorkspace({
             onClick={() => setActiveTab("profile")}
           >
             <IconUser size={15} />
+            {user.avatar_url ? (
+              <img
+                src={user.avatar_url}
+                alt={`${user.full_name}'s profile`}
+                className="nav-avatar-thumb"
+                title="Click to view larger photo"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setPhotoLightboxOpen(true);
+                }}
+              />
+            ) : null}
             <span>Profile</span>
           </button>
         </nav>
@@ -514,13 +536,21 @@ export function UserWorkspace({
             <div className="profile-layout anim-panel">
               {/* Centered Profile Photo Hero */}
               <section className="profile-hero">
-                <div className="avatar-circle" aria-label="Profile photo">
-                  {user.avatar_url ? (
+                {user.avatar_url ? (
+                  <button
+                    type="button"
+                    className="avatar-circle avatar-circle--clickable"
+                    aria-label="Open larger profile photo"
+                    title="Click to view larger photo"
+                    onClick={() => setPhotoLightboxOpen(true)}
+                  >
                     <img src={user.avatar_url} alt={`${user.full_name}'s profile`} />
-                  ) : (
+                  </button>
+                ) : (
+                  <div className="avatar-circle" aria-label="Profile initials">
                     <span>{initials}</span>
-                  )}
-                </div>
+                  </div>
+                )}
 
                 <div>
                   <h2 style={{ fontSize: 20, fontWeight: 700 }}>{user.full_name}</h2>
@@ -1722,6 +1752,34 @@ export function UserWorkspace({
         onConfirm={confirmDeleteDataset}
         onCancel={() => setDatasetToDelete(null)}
       />
+
+      {photoLightboxOpen && user.avatar_url ? (
+        <div
+          className="dialog-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Larger profile photo"
+          onClick={() => setPhotoLightboxOpen(false)}
+        >
+          <div className="photo-lightbox-card dialog-card" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+              <strong style={{ fontSize: 15 }}>{user.full_name}</strong>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setPhotoLightboxOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+            <img
+              src={user.avatar_url}
+              alt={`${user.full_name}'s profile`}
+              className="photo-lightbox-img"
+            />
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

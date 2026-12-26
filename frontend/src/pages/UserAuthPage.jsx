@@ -1,7 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { BrandMark } from "../components/BrandMark";
 import { ThemeToggle } from "../components/ThemeToggle";
-import { IconAlert, IconCheck, IconLock } from "../components/Icons";
+import { IconAlert, IconCheck, IconLock, IconUser } from "../components/Icons";
 import { apiRequest } from "../lib/api";
 
 export function UserAuthPage({
@@ -16,12 +16,45 @@ export function UserAuthPage({
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [avatarFile, setAvatarFile] = useState(null);
+  const [avatarPreviewUrl, setAvatarPreviewUrl] = useState("");
+  const avatarInputRef = useRef(null);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (avatarPreviewUrl) URL.revokeObjectURL(avatarPreviewUrl);
+    };
+  }, [avatarPreviewUrl]);
 
   const switchMode = (nextMode) => {
     setMode(nextMode);
     setError("");
+  };
+
+  const handlePickAvatar = (file) => {
+    if (!file) return;
+    setError("");
+    const ext = file.name.split(".").pop()?.toLowerCase() || "";
+    if (!["png", "jpg", "jpeg", "webp"].includes(ext)) {
+      setError("Profile photo must be a PNG, JPG, or WEBP image.");
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setError("Profile photo must be 2 MB or smaller.");
+      return;
+    }
+    if (avatarPreviewUrl) URL.revokeObjectURL(avatarPreviewUrl);
+    setAvatarFile(file);
+    setAvatarPreviewUrl(URL.createObjectURL(file));
+  };
+
+  const handleClearAvatar = () => {
+    if (avatarPreviewUrl) URL.revokeObjectURL(avatarPreviewUrl);
+    setAvatarFile(null);
+    setAvatarPreviewUrl("");
+    if (avatarInputRef.current) avatarInputRef.current.value = "";
   };
 
   const handleSubmit = async (event) => {
@@ -34,7 +67,22 @@ export function UserAuthPage({
         mode === "register"
           ? { full_name: fullName.trim(), email: email.trim(), password }
           : { email: email.trim(), password };
-      const data = await apiRequest(endpoint, { method: "POST", body });
+      let data = await apiRequest(endpoint, { method: "POST", body });
+
+      if (mode === "register" && avatarFile) {
+        try {
+          const formData = new FormData();
+          formData.append("file", avatarFile);
+          data = await apiRequest("/api/auth/avatar", {
+            method: "POST",
+            body: formData,
+            isFormData: true,
+          });
+        } catch {
+          // Account was created; user can retry photo upload inside Profile
+        }
+      }
+
       onAuthenticated(data.user, "user");
     } catch (err) {
       setError(err.message);
@@ -133,20 +181,60 @@ export function UserAuthPage({
 
           <form className="form-stack" onSubmit={handleSubmit}>
             {mode === "register" && allowRegistration ? (
-              <div className="field">
-                <label htmlFor="user-name">Full name</label>
-                <input
-                  id="user-name"
-                  className="input"
-                  type="text"
-                  autoComplete="name"
-                  required
-                  minLength={2}
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Sam Patel"
-                />
-              </div>
+              <>
+                <div className="field">
+                  <label htmlFor="user-name">Full name</label>
+                  <input
+                    id="user-name"
+                    className="input"
+                    type="text"
+                    autoComplete="name"
+                    required
+                    minLength={2}
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Sam Patel"
+                  />
+                </div>
+
+                <div className="field">
+                  <label htmlFor="signup-avatar">Profile photo (optional)</label>
+                  <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                    <div className="signup-avatar-preview" aria-hidden="true">
+                      {avatarPreviewUrl ? (
+                        <img src={avatarPreviewUrl} alt="Selected profile preview" />
+                      ) : (
+                        <IconUser size={18} />
+                      )}
+                    </div>
+                    <input
+                      ref={avatarInputRef}
+                      id="signup-avatar"
+                      type="file"
+                      accept=".png,.jpg,.jpeg,.webp"
+                      style={{ display: "none" }}
+                      onChange={(e) => handlePickAvatar(e.target.files?.[0])}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => avatarInputRef.current?.click()}
+                    >
+                      {avatarPreviewUrl ? "Change photo" : "Choose photo"}
+                    </button>
+                    {avatarPreviewUrl ? (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={handleClearAvatar}
+                      >
+                        Remove
+                      </button>
+                    ) : null}
+                  </div>
+                  <span className="field-hint">PNG, JPG, or WEBP up to 2 MB.</span>
+                </div>
+              </>
             ) : null}
 
             <div className="field">
