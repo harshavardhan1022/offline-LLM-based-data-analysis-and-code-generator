@@ -546,6 +546,7 @@ export function UserWorkspace({
                           code={item.generated_code}
                           language={item.language || "python"}
                           analysisId={item.id}
+                          datasetId={item.dataset_id}
                         />
                       ) : null}
                     </article>
@@ -1103,6 +1104,7 @@ export function UserWorkspace({
                         code={latestCode.generated_code}
                         language={latestCode.language || "python"}
                         analysisId={latestCode.id}
+                        datasetId={latestCode.dataset_id}
                       />
                     </section>
                   ) : null}

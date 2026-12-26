@@ -48,6 +48,12 @@ class GenerateCodeRequest(BaseModel):
     include_sample: bool = True
 
 
+class RunCodeRequest(BaseModel):
+    dataset_id: int = Field(..., ge=1)
+    code: str = Field(..., min_length=1, max_length=25000)
+    analysis_id: int | None = Field(default=None, ge=1)
+
+
 class AdminUserUpdateRequest(BaseModel):
     is_active: bool | None = None
     full_name: str | None = Field(default=None, min_length=2, max_length=100)

@@ -801,6 +801,13 @@ tbody tr:hover {
   background: var(--surface-code);
 }
 
+.code-output {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--surface-elevated);
+}
+
 .code-toolbar {
   display: flex;
   align-items: center;

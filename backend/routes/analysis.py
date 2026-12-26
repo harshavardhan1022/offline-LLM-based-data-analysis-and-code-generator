@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request, Response, status
 
 from ..config import Settings
+from ..code_runner import CodeSafetyError, run_python_sandboxed
 from ..data_engine import (
     DatasetParseError,
     build_local_answer,
@@ -16,9 +17,10 @@ from ..data_engine import (
     load_dataframe,
     profile_dataframe,
 )
-from ..database import db_session, get_app_settings, utc_now_iso
+from ..database import db_session, get_app_settings, utc_now_iso, write_audit_log
 from ..ollama_client import check_ollama, extract_code_block, generate_with_ollama
-from ..schemas import AskRequest, GenerateCodeRequest
+from ..schemas import AskRequest, GenerateCodeRequest, RunCodeRequest
+from ..security import get_client_ip
 from .auth import require_authenticated
 
 
@@ -317,6 +319,70 @@ def create_analysis_router() -> APIRouter:
             media_type="text/plain; charset=utf-8",
             headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         )
+
+    @router.post("/run-code")
+    def run_code(payload: RunCodeRequest, request: Request) -> dict[str, Any]:
+        user = require_authenticated(request)
+        settings: Settings = request.app.state.settings
+        with db_session(settings.db_path) as conn:
+            ds_row = conn.execute(
+                "SELECT * FROM datasets WHERE id = ? AND user_id = ?",
+                (payload.dataset_id, user.id),
+            ).fetchone()
+        if ds_row is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Dataset not found.",
+            )
+
+        file_path = settings.uploads_dir / ds_row["stored_filename"]
+        if not file_path.exists():
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="The dataset file could not be found on disk.",
+            )
+
+        try:
+            result = run_python_sandboxed(
+                code=payload.code,
+                dataset_path=file_path,
+                dataset_format=ds_row["file_format"],
+                original_filename=ds_row["original_filename"],
+            )
+        except CodeSafetyError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(exc),
+            ) from exc
+
+        with db_session(settings.db_path) as conn:
+            write_audit_log(
+                conn,
+                actor_user_id=user.id,
+                actor_email=user.email,
+                actor_role=user.role,
+                action="analysis.code_executed",
+                target_type="dataset",
+                target_id=ds_row["id"],
+                details={
+                    "analysis_id": payload.analysis_id,
+                    "ok": result.ok,
+                    "duration_ms": result.duration_ms,
+                    "chart_count": len(result.charts),
+                },
+                ip_address=get_client_ip(request),
+            )
+
+        return {
+            "execution": {
+                "ok": result.ok,
+                "stdout": result.stdout,
+                "stderr": result.stderr,
+                "charts": result.charts,
+                "duration_ms": result.duration_ms,
+                "error_message": result.error_message,
+            }
+        }
 
     @router.delete("/{analysis_id}")
     def delete_analysis(analysis_id: int, request: Request) -> dict[str, str]:

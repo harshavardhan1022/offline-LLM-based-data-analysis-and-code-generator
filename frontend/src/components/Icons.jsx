@@ -166,3 +166,9 @@ export const IconRefresh = ({ size = 15 }) => (
     <polyline points="21 3 21 8 16 8" />
   </svg>
 );
+
+export const IconPlay = ({ size = 15 }) => (
+  <svg {...baseProps(size)}>
+    <polygon points="6 4 20 12 6 20 6 4" />
+  </svg>
+);

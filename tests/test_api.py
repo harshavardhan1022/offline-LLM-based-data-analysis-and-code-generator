@@ -248,3 +248,52 @@ def test_admin_deactivate_blocks_user_session(client: TestClient):
         json={"email": "temp@local.test", "password": "UserPass123!"},
     )
     assert blocked.status_code == 403
+
+
+def test_sandboxed_code_runner_allows_analysis_and_blocks_unsafe_code(client: TestClient):
+    _setup_admin(client)
+    client.post("/api/auth/logout", headers=CSRF)
+    _register_user(client, "runner@local.test")
+
+    sample_resp = client.post("/api/datasets/sample", headers=CSRF)
+    assert sample_resp.status_code == 201
+    ds_id = sample_resp.json()["dataset"]["id"]
+
+    # Safe pandas + matplotlib code runs and returns stdout + chart PNG
+    safe_code = (
+        "import pandas as pd\n"
+        "import matplotlib.pyplot as plt\n"
+        "df = pd.read_csv('sample.csv')\n"
+        "print('ROWS:', len(df))\n"
+        "print('TOTAL_REV:', round(df['revenue'].sum(), 2))\n"
+        "df.groupby('region')['revenue'].sum().plot(kind='bar')\n"
+        "plt.title('Revenue by Region')\n"
+        "plt.show()\n"
+    )
+    run_resp = client.post(
+        "/api/analysis/run-code",
+        headers=CSRF,
+        json={"dataset_id": ds_id, "code": safe_code},
+    )
+    assert run_resp.status_code == 200, run_resp.text
+    ex = run_resp.json()["execution"]
+    assert ex["ok"] is True, ex
+    assert "ROWS: 20" in ex["stdout"]
+    assert len(ex["charts"]) == 1
+    assert ex["charts"][0].startswith("data:image/png;base64,")
+
+    # Unsafe imports & calls must be blocked
+    for bad_code in [
+        "import os\nprint(os.listdir('.'))",
+        "import subprocess\nsubprocess.run(['echo', 'hi'])",
+        "open('secret.txt', 'w').write('x')",
+        "df.to_csv('escape.csv')",
+        "__import__('os').system('whoami')",
+    ]:
+        bad_resp = client.post(
+            "/api/analysis/run-code",
+            headers=CSRF,
+            json={"dataset_id": ds_id, "code": bad_code},
+        )
+        assert bad_resp.status_code == 400, f"Expected block for: {bad_code}"
+
