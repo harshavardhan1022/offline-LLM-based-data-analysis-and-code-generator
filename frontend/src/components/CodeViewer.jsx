@@ -83,8 +83,10 @@ export function CodeViewer({
     }
   };
 
+  const hasSideOutput = Boolean(runResult || runError);
+
   return (
-    <div className="stack-md">
+    <div className={hasSideOutput ? "code-workbench--split" : "stack-md"}>
       <div className="code-box" style={{ overflow: "visible" }}>
         <div className="code-toolbar" style={{ borderRadius: "var(--radius-md) var(--radius-md) 0 0" }}>
           <span className="badge badge--accent">
@@ -152,85 +154,96 @@ export function CodeViewer({
         </pre>
       </div>
 
-      {runError ? (
-        <div className="banner banner--error" role="alert">
-          <IconAlert size={16} />
-          <span>{runError}</span>
-        </div>
-      ) : null}
-
-      {runResult ? (
-        <div className="code-output anim-panel">
-          <div className="code-toolbar">
-            <span className={`badge ${runResult.ok ? "badge--success" : "badge--danger"}`}>
-              {runResult.ok ? "Finished" : "Error"} · {(runResult.duration_ms / 1000).toFixed(2)}s
-            </span>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => setRunResult(null)}
-            >
-              Clear output
-            </button>
-          </div>
-
-          {runResult.error_message ? (
-            <div className="banner banner--error" role="alert" style={{ margin: 12 }}>
+      {hasSideOutput ? (
+        <div className="stack-md">
+          {runError ? (
+            <div className="banner banner--error anim-panel" role="alert">
               <IconAlert size={16} />
-              <span>{runResult.error_message}</span>
+              <span>{runError}</span>
             </div>
           ) : null}
 
-          {runResult.stdout ? (
-            <div style={{ padding: 14 }}>
-              <div className="muted" style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
-                Output
+          {runResult ? (
+            <div className="code-output anim-panel">
+              <div className="code-toolbar">
+                <span className={`badge ${runResult.ok ? "badge--success" : "badge--danger"}`}>
+                  {runResult.ok ? "Finished" : "Error"} · {(runResult.duration_ms / 1000).toFixed(2)}s
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setRunResult(null)}
+                >
+                  Clear output
+                </button>
               </div>
-              <pre className="code-pre" style={{ padding: 12, borderRadius: 8, background: "var(--surface)" }}>
-                <code>{runResult.stdout}</code>
-              </pre>
-            </div>
-          ) : null}
 
-          {runResult.stderr ? (
-            <div style={{ padding: "0 14px 14px" }}>
-              <div style={{ fontSize: 12, fontWeight: 600, color: "var(--danger)", marginBottom: 6 }}>
-                Error details
-              </div>
-              <pre className="code-pre" style={{ padding: 12, borderRadius: 8, background: "var(--danger-soft)", color: "var(--danger)" }}>
-                <code>{runResult.stderr}</code>
-              </pre>
-            </div>
-          ) : null}
+              {runResult.ok ? (
+                <div className="banner banner--success" role="status" style={{ margin: 12 }}>
+                  <IconCheck size={16} />
+                  <span>It was successfully executed.</span>
+                </div>
+              ) : null}
 
-          {runResult.charts && runResult.charts.length > 0 ? (
-            <div style={{ padding: "0 14px 14px" }}>
-              <div className="muted" style={{ fontSize: 12, fontWeight: 600, marginBottom: 8 }}>
-                Generated chart{runResult.charts.length > 1 ? "s" : ""}
-              </div>
-              <div className="stack-md">
-                {runResult.charts.map((src, idx) => (
-                  <img
-                    key={idx}
-                    src={src}
-                    alt={`Generated analysis chart ${idx + 1}`}
-                    style={{
-                      width: "100%",
-                      maxWidth: 760,
-                      borderRadius: 10,
-                      border: "1px solid var(--border)",
-                      background: "#ffffff",
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
-          ) : null}
+              {runResult.error_message ? (
+                <div className="banner banner--error" role="alert" style={{ margin: 12 }}>
+                  <IconAlert size={16} />
+                  <span>{runResult.error_message}</span>
+                </div>
+              ) : null}
 
-          {runResult.ok && !runResult.stdout && (!runResult.charts || runResult.charts.length === 0) ? (
-            <p className="muted" style={{ padding: 14, fontSize: 13.5 }}>
-              Code finished cleanly with no printed output or charts.
-            </p>
+              {runResult.stdout ? (
+                <div style={{ padding: runResult.ok ? "0 14px 14px" : 14 }}>
+                  <div className="muted" style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
+                    Output
+                  </div>
+                  <pre className="code-pre" style={{ padding: 12, borderRadius: 8, background: "var(--surface)", maxHeight: 420 }}>
+                    <code>{runResult.stdout}</code>
+                  </pre>
+                </div>
+              ) : null}
+
+              {runResult.stderr ? (
+                <div style={{ padding: "0 14px 14px" }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: "var(--danger)", marginBottom: 6 }}>
+                    Error details
+                  </div>
+                  <pre className="code-pre" style={{ padding: 12, borderRadius: 8, background: "var(--danger-soft)", color: "var(--danger)" }}>
+                    <code>{runResult.stderr}</code>
+                  </pre>
+                </div>
+              ) : null}
+
+              {runResult.charts && runResult.charts.length > 0 ? (
+                <div style={{ padding: "0 14px 14px" }}>
+                  <div className="muted" style={{ fontSize: 12, fontWeight: 600, marginBottom: 8 }}>
+                    Generated chart{runResult.charts.length > 1 ? "s" : ""}
+                  </div>
+                  <div className="stack-md">
+                    {runResult.charts.map((src, idx) => (
+                      <img
+                        key={idx}
+                        src={src}
+                        alt={`Generated analysis chart ${idx + 1}`}
+                        style={{
+                          width: "100%",
+                          maxWidth: 760,
+                          borderRadius: 10,
+                          border: "1px solid var(--border)",
+                          background: "#ffffff",
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              {runResult.ok && !runResult.stdout && (!runResult.charts || runResult.charts.length === 0) ? (
+                <p className="muted" style={{ padding: "0 14px 14px", fontSize: 13.5 }}>
+                  No printed output or charts were produced.
+                </p>
+              ) : null}
+            </div>
           ) : null}
         </div>
       ) : null}

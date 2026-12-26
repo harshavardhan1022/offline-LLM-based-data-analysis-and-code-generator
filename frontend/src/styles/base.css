@@ -808,6 +808,24 @@ tbody tr:hover {
   background: var(--surface-elevated);
 }
 
+.code-workbench--split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.code-workbench--split .code-pre {
+  max-height: 540px;
+  overflow: auto;
+}
+
+@media (max-width: 960px) {
+  .code-workbench--split {
+    grid-template-columns: 1fr;
+  }
+}
+
 .code-toolbar {
   display: flex;
   align-items: center;
