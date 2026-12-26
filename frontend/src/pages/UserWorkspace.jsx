@@ -74,6 +74,7 @@ export function UserWorkspace({
   // History tab
   const [history, setHistory] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const [historyTab, setHistoryTab] = useState("analysis");
 
   // Profile tab
   const [profileName, setProfileName] = useState(user.full_name || "");
@@ -473,89 +474,132 @@ export function UserWorkspace({
               </form>
             </section>
           </div>
-        ) : activeTab === "history" ? (
-          <section className="stack-md anim-panel">
-            <div className="card">
-              <div className="card-header">
-                <div>
-                  <h2 className="card-title">Analysis history</h2>
-                  <p className="card-subtitle">
-                    Your past questions and generated code snippets, stored locally for your account only.
-                  </p>
+        ) : activeTab === "history" ? (() => {
+          const analysisHistory = history.filter((item) => item.kind !== "code");
+          const codeHistory = history.filter((item) => item.kind === "code");
+          const visibleItems = historyTab === "code" ? codeHistory : analysisHistory;
+
+          return (
+            <section className="stack-md anim-panel">
+              <div className="card">
+                <div className="card-header">
+                  <div>
+                    <h2 className="card-title">History</h2>
+                    <p className="card-subtitle">
+                      Your past plain-language analyses and generated code, stored locally for your account only.
+                    </p>
+                  </div>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={loadHistory}>
+                    <IconRefresh size={14} />
+                    <span>Refresh</span>
+                  </button>
                 </div>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={loadHistory}>
-                  <IconRefresh size={14} />
-                  <span>Refresh</span>
-                </button>
-              </div>
-              {loadingHistory ? (
-                <p className="muted">Loading history...</p>
-              ) : history.length === 0 ? (
-                <div className="empty-state">
-                  <h3>No analysis history yet</h3>
-                  <p>Ask a question or generate code for a dataset to see your results saved here.</p>
+
+                <div
+                  className="auth-tabs"
+                  role="tablist"
+                  aria-label="History category"
+                  style={{ maxWidth: 380, marginTop: 4, marginBottom: 18 }}
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    className="auth-tab"
+                    aria-selected={historyTab === "analysis"}
+                    onClick={() => setHistoryTab("analysis")}
+                  >
+                    Analysis history ({analysisHistory.length})
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    className="auth-tab"
+                    aria-selected={historyTab === "code"}
+                    onClick={() => setHistoryTab("code")}
+                  >
+                    Code history ({codeHistory.length})
+                  </button>
                 </div>
-              ) : (
-                <div className="stack-md">
-                  {history.map((item) => (
-                    <article
-                      key={item.id}
-                      className="card"
-                      style={{ background: "var(--surface-elevated)", padding: 16 }}
-                    >
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          gap: 10,
-                          flexWrap: "wrap",
-                          marginBottom: 8,
-                        }}
+
+                {loadingHistory ? (
+                  <p className="muted">Loading history...</p>
+                ) : visibleItems.length === 0 ? (
+                  <div className="empty-state">
+                    <h3>
+                      {historyTab === "code"
+                        ? "No code history yet"
+                        : "No analysis history yet"}
+                    </h3>
+                    <p>
+                      {historyTab === "code"
+                        ? "Generate Python or SQL code for a dataset to see your snippets saved here."
+                        : "Ask a question about a dataset to see your plain-language answers saved here."}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="stack-md">
+                    {visibleItems.map((item) => (
+                      <article
+                        key={item.id}
+                        className="card"
+                        style={{ background: "var(--surface-elevated)", padding: 16 }}
                       >
-                        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                          <span className="badge badge--accent">
-                            {item.kind === "code" ? `${(item.language || "python").toUpperCase()} code` : "Question"}
-                          </span>
-                          <span className="badge">
-                            {item.source === "ollama"
-                              ? `Ollama · ${item.model_used}`
-                              : item.source === "template"
-                              ? "Starter template"
-                              : "Local summary"}
-                          </span>
-                          <span className="muted" style={{ fontSize: 12.5 }}>
-                            {item.dataset_name} · {formatDateTime(item.created_at)}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          onClick={() => handleDeleteHistoryItem(item.id)}
-                          aria-label={`Delete history item ${item.id}`}
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 10,
+                            flexWrap: "wrap",
+                            marginBottom: 8,
+                          }}
                         >
-                          <IconTrash size={14} />
-                        </button>
-                      </div>
-                      <p style={{ fontWeight: 600, marginBottom: 6 }}>{item.prompt}</p>
-                      <p className="answer-body secondary" style={{ marginBottom: item.generated_code ? 12 : 0 }}>
-                        {item.response_text}
-                      </p>
-                      {item.generated_code ? (
-                        <CodeViewer
-                          code={item.generated_code}
-                          language={item.language || "python"}
-                          analysisId={item.id}
-                          datasetId={item.dataset_id}
-                        />
-                      ) : null}
-                    </article>
-                  ))}
-                </div>
-              )}
-            </div>
-          </section>
-        ) : (
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                            <span className="badge badge--accent">
+                              {item.kind === "code"
+                                ? `${(item.language || "python").toUpperCase()} code`
+                                : "Question"}
+                            </span>
+                            <span className="badge">
+                              {item.source === "ollama"
+                                ? `Ollama · ${item.model_used}`
+                                : item.source === "template"
+                                ? "Starter template"
+                                : "Local summary"}
+                            </span>
+                            <span className="muted" style={{ fontSize: 12.5 }}>
+                              {item.dataset_name} · {formatDateTime(item.created_at)}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => handleDeleteHistoryItem(item.id)}
+                            aria-label={`Delete history item ${item.id}`}
+                          >
+                            <IconTrash size={14} />
+                          </button>
+                        </div>
+                        <p style={{ fontWeight: 600, marginBottom: 6 }}>{item.prompt}</p>
+                        <p className="answer-body secondary" style={{ marginBottom: item.generated_code ? 12 : 0 }}>
+                          {item.response_text}
+                        </p>
+                        {item.generated_code ? (
+                          <CodeViewer
+                            code={item.generated_code}
+                            language={item.language || "python"}
+                            analysisId={item.id}
+                            datasetId={item.dataset_id}
+                          />
+                        ) : null}
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
+          );
+        })() : (
           <div className="workspace-grid anim-panel">
             {/* Sidebar: Upload + dataset list */}
             <aside className="stack-md">
