@@ -346,8 +346,9 @@ export function UserWorkspace({
         </div>
       </header>
 
-      <main id="main-content" className="workspace-container">
-        <nav className="nav-tabs" aria-label="Workspace sections">
+      <div className="workspace-shell">
+        <nav className="side-nav" aria-label="Workspace sections">
+          <div className="side-nav-label">Workspace</div>
           <button
             type="button"
             className={`nav-tab ${activeTab === "data" ? "nav-tab--active" : ""}`}
@@ -389,6 +390,8 @@ export function UserWorkspace({
             <span>Profile</span>
           </button>
         </nav>
+
+        <main id="main-content" className="workspace-content">
 
         {activeTab === "profile" ? (
           <div className="two-col anim-panel">
@@ -1238,7 +1241,8 @@ export function UserWorkspace({
             </div>
           </div>
         )}
-      </main>
+        </main>
+      </div>
 
       <ConfirmDialog
         open={Boolean(datasetToDelete)}

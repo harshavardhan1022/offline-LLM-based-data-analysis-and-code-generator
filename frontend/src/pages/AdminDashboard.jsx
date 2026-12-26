@@ -114,8 +114,9 @@ export function AdminDashboard({ user, theme, onToggleTheme, onLogout, onSetting
         </div>
       </header>
 
-      <main id="main-content" className="workspace-container">
-        <nav className="nav-tabs" aria-label="Administrator sections">
+      <div className="workspace-shell">
+        <nav className="side-nav" aria-label="Administrator sections">
+          <div className="side-nav-label">Administration</div>
           <button
             type="button"
             className={`nav-tab ${activeTab === "overview" ? "nav-tab--active" : ""}`}
@@ -149,6 +150,8 @@ export function AdminDashboard({ user, theme, onToggleTheme, onLogout, onSetting
             <span>Audit Log</span>
           </button>
         </nav>
+
+        <main id="main-content" className="workspace-content">
 
         <div className="banner banner--admin" style={{ marginBottom: 20 }}>
           <IconShield size={16} />
@@ -500,7 +503,8 @@ export function AdminDashboard({ user, theme, onToggleTheme, onLogout, onSetting
             )}
           </section>
         )}
-      </main>
+        </main>
+      </div>
 
       <ConfirmDialog
         open={Boolean(userActionTarget)}
