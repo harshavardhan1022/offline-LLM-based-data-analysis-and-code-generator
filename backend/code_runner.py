@@ -82,11 +82,21 @@ BLOCKED_ATTR_NAMES = {
     "replace",
     "chmod",
     "chown",
+    "__subclasses__",
+    "__globals__",
+    "__builtins__",
+    "__code__",
+    "__closure__",
+    "__dict__",
+    "__class__",
+    "__bases__",
+    "__mro__",
 }
 
 MAX_CODE_CHARS = 25_000
 MAX_OUTPUT_CHARS = 32_000
 MAX_CHARTS = 3
+MAX_MEMORY_MB = 512
 EXECUTION_TIMEOUT_SECONDS = 60
 
 
@@ -174,7 +184,7 @@ def _main():
     original_filename = payload["original_filename"]
     max_charts = int(payload["max_charts"])
 
-    # Load dataset safely once
+    # Load dataset safely once before locking down file and network I/O
     if dataset_format == "csv":
         try:
             _base_df = pd.read_csv(dataset_path, low_memory=False)
@@ -200,6 +210,30 @@ def _main():
         _base_df = pd.read_excel(dataset_path, engine="openpyxl")
     else:
         raise ValueError(f"Unsupported dataset format: {dataset_format}")
+
+    # Enforce memory limit (POSIX RLIMIT_AS + tracemalloc budget guard)
+    try:
+        import resource as _resource
+        limit_bytes = 512 * 1024 * 1024
+        _resource.setrlimit(_resource.RLIMIT_AS, (limit_bytes, limit_bytes))
+    except Exception:
+        pass
+
+    import tracemalloc as _tracemalloc
+    _tracemalloc.start()
+
+    # Block network sockets inside the child process
+    import socket as _socket
+    def _blocked_network(*args, **kwargs):
+        raise PermissionError("Network access is disabled inside the sandbox.")
+    _socket.socket = _blocked_network
+    _socket.create_connection = _blocked_network
+
+    # Block host file open() after dataset preload
+    import builtins as _builtins
+    def _blocked_open(*args, **kwargs):
+        raise PermissionError("Host file access is disabled inside the sandbox.")
+    _builtins.open = _blocked_open
 
     # Redirect pandas read_* calls referencing the dataset filename back to the in-memory copy
     def _safe_read_csv(*args, **kwargs):
@@ -281,6 +315,9 @@ def _main():
     with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
         try:
             exec(compile(code, "<analysis>", "exec"), namespace)
+            _, peak_bytes = _tracemalloc.get_traced_memory()
+            if peak_bytes > 512 * 1024 * 1024:
+                raise MemoryError("Analysis exceeded the 512 MB memory limit.")
             if plt.get_fignums():
                 _capture_show()
         except Exception as exc:

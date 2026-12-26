@@ -4,14 +4,22 @@ import { ThemeToggle } from "../components/ThemeToggle";
 import { DataChart } from "../components/DataChart";
 import { CodeViewer } from "../components/CodeViewer";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { CleaningPanel } from "../components/CleaningPanel";
+import { ExplorePanel } from "../components/ExplorePanel";
+import { ComparePanel } from "../components/ComparePanel";
+import { ProjectsReportsPanel } from "../components/ProjectsReportsPanel";
 import {
   IconAlert,
   IconCheck,
+  IconClean,
   IconClock,
   IconCode,
+  IconCompare,
+  IconFolder,
   IconLogOut,
   IconMessage,
   IconRefresh,
+  IconSliders,
   IconTable,
   IconTrash,
   IconUpload,
@@ -52,11 +60,17 @@ export function UserWorkspace({
   const [datasetToDelete, setDatasetToDelete] = useState(null);
   const fileInputRef = useRef(null);
 
-  // Ollama status
+  // Ollama & privacy controls
   const [ollama, setOllama] = useState(null);
   const [loadingOllama, setLoadingOllama] = useState(false);
   const [selectedModel, setSelectedModel] = useState("");
   const [includeSample, setIncludeSample] = useState(true);
+  const [sampleRows, setSampleRows] = useState(8);
+  const [localOnly, setLocalOnly] = useState(false);
+  const [targetProjectId, setTargetProjectId] = useState("");
+
+  // Projects state
+  const [projects, setProjects] = useState([]);
 
   // Preview table sorting & filtering
   const [previewSort, setPreviewSort] = useState({ column: null, dir: "asc" });
@@ -84,6 +98,13 @@ export function UserWorkspace({
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [historyTab, setHistoryTab] = useState("analysis");
   const [selectedHistoryId, setSelectedHistoryId] = useState(null);
+  const [historyQuery, setHistoryQuery] = useState("");
+  const [historyTagFilter, setHistoryTagFilter] = useState("");
+  const [historyProjectFilter, setHistoryProjectFilter] = useState("");
+  const [editingTitle, setEditingTitle] = useState("");
+  const [editingTags, setEditingTags] = useState("");
+  const [editingProjectId, setEditingProjectId] = useState("");
+  const [savingHistoryMeta, setSavingHistoryMeta] = useState(false);
 
   // Profile tab
   const savedProfile = user.profile_data || {};
@@ -170,11 +191,21 @@ export function UserWorkspace({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [photoLightboxOpen]);
 
+  const loadProjects = useCallback(async () => {
+    try {
+      const data = await apiRequest("/api/projects");
+      setProjects(data.projects || []);
+    } catch {
+      // Non-blocking
+    }
+  }, []);
+
   useEffect(() => {
     loadDatasets();
     loadOllamaStatus();
     loadHistory();
-  }, [loadDatasets, loadOllamaStatus, loadHistory]);
+    loadProjects();
+  }, [loadDatasets, loadOllamaStatus, loadHistory, loadProjects]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -269,7 +300,10 @@ export function UserWorkspace({
           dataset_id: selectedId,
           question: question.trim(),
           model: selectedModel || undefined,
-          include_sample: includeSample,
+          include_sample: !localOnly && includeSample && sampleRows > 0,
+          sample_rows: localOnly || !includeSample ? 0 : Number(sampleRows),
+          local_only: localOnly,
+          project_id: targetProjectId ? Number(targetProjectId) : undefined,
         },
       });
       setLatestAnswer(data.analysis);
@@ -294,7 +328,10 @@ export function UserWorkspace({
           goal: codeGoal.trim(),
           language: codeLanguage,
           model: selectedModel || undefined,
-          include_sample: includeSample,
+          include_sample: !localOnly && includeSample && sampleRows > 0,
+          sample_rows: localOnly || !includeSample ? 0 : Number(sampleRows),
+          local_only: localOnly,
+          project_id: targetProjectId ? Number(targetProjectId) : undefined,
         },
       });
       setLatestCode(data.analysis);
@@ -311,6 +348,46 @@ export function UserWorkspace({
       await apiRequest(`/api/analysis/${id}`, { method: "DELETE" });
       setHistory((prev) => prev.filter((item) => item.id !== id));
       notify("History entry deleted.", "success");
+    } catch (err) {
+      notify(err.message, "error");
+    }
+  };
+
+  const handleSaveHistoryMeta = async (itemId) => {
+    setSavingHistoryMeta(true);
+    try {
+      const tagsList = editingTags
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean);
+      const data = await apiRequest(`/api/analysis/${itemId}`, {
+        method: "PATCH",
+        body: {
+          title: editingTitle.trim(),
+          tags: tagsList,
+          project_id: editingProjectId ? Number(editingProjectId) : 0,
+        },
+      });
+      setHistory((prev) => prev.map((it) => (it.id === itemId ? data.analysis : it)));
+      loadProjects();
+      notify("Saved analysis details.", "success");
+    } catch (err) {
+      notify(err.message, "error");
+    } finally {
+      setSavingHistoryMeta(false);
+    }
+  };
+
+  const handleSaveChartToProject = async (projectId, chartObj) => {
+    try {
+      const detailData = await apiRequest(`/api/projects/${projectId}`);
+      const existingCharts = detailData.project.charts || [];
+      await apiRequest(`/api/projects/${projectId}`, {
+        method: "PATCH",
+        body: { charts: [...existingCharts, chartObj] },
+      });
+      loadProjects();
+      notify(`Saved chart to "${detailData.project.name}".`, "success");
     } catch (err) {
       notify(err.message, "error");
     }
@@ -479,6 +556,30 @@ export function UserWorkspace({
           </button>
           <button
             type="button"
+            className={`nav-tab ${activeTab === "clean" ? "nav-tab--active" : ""}`}
+            onClick={() => setActiveTab("clean")}
+          >
+            <IconClean size={15} />
+            <span>Clean Data</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-tab ${activeTab === "explore" ? "nav-tab--active" : ""}`}
+            onClick={() => setActiveTab("explore")}
+          >
+            <IconSliders size={15} />
+            <span>Visual Explorer</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-tab ${activeTab === "compare" ? "nav-tab--active" : ""}`}
+            onClick={() => setActiveTab("compare")}
+          >
+            <IconCompare size={15} />
+            <span>Compare</span>
+          </button>
+          <button
+            type="button"
             className={`nav-tab ${activeTab === "ask" ? "nav-tab--active" : ""}`}
             onClick={() => setActiveTab("ask")}
           >
@@ -492,6 +593,14 @@ export function UserWorkspace({
           >
             <IconCode size={15} />
             <span>Generate Code</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-tab ${activeTab === "projects" ? "nav-tab--active" : ""}`}
+            onClick={() => setActiveTab("projects")}
+          >
+            <IconFolder size={15} />
+            <span>Projects & Reports</span>
           </button>
           <button
             type="button"
@@ -904,14 +1013,58 @@ export function UserWorkspace({
               </section>
             </div>
           );
-        })() : activeTab === "history" ? (() => {
-          const analysisHistory = history.filter((item) => item.kind !== "code");
-          const codeHistory = history.filter((item) => item.kind === "code");
+        })() : activeTab === "projects" ? (
+          <ProjectsReportsPanel
+            projects={projects}
+            datasets={datasets}
+            history={history}
+            activeDatasetId={selectedId}
+            onProjectsChanged={loadProjects}
+            onOpenDataset={(dsId) => {
+              setSelectedId(dsId);
+              setActiveTab("data");
+            }}
+            notify={notify}
+          />
+        ) : activeTab === "history" ? (() => {
+          const allTags = Array.from(
+            new Set(history.flatMap((h) => h.tags || []))
+          ).sort();
+          const matchesFilters = (item) => {
+            if (historyQuery.trim()) {
+              const qLow = historyQuery.trim().toLowerCase();
+              const hay = `${item.title || ""} ${item.prompt} ${item.response_text} ${item.dataset_name}`.toLowerCase();
+              if (!hay.includes(qLow)) return false;
+            }
+            if (historyTagFilter && !(item.tags || []).includes(historyTagFilter)) {
+              return false;
+            }
+            if (historyProjectFilter && String(item.project_id || "") !== historyProjectFilter) {
+              return false;
+            }
+            return true;
+          };
+
+          const filteredHistory = history.filter(matchesFilters);
+          const analysisHistory = filteredHistory.filter((item) => item.kind !== "code");
+          const codeHistory = filteredHistory.filter((item) => item.kind === "code");
           const visibleItems = historyTab === "code" ? codeHistory : analysisHistory;
           const openedItem =
             visibleItems.find((item) => item.id === selectedHistoryId) || null;
 
+          const openHistoryItem = (item) => {
+            if (openedItem?.id === item.id) {
+              setSelectedHistoryId(null);
+              return;
+            }
+            setSelectedHistoryId(item.id);
+            setEditingTitle(item.title || item.prompt);
+            setEditingTags((item.tags || []).join(", "));
+            setEditingProjectId(item.project_id ? String(item.project_id) : "");
+          };
+
           const formatFileLabel = (item) => {
+            if (item.title) return item.title;
             if (item.kind !== "code") return item.prompt;
             const ext = item.language === "sql" ? "sql" : "py";
             const stem = item.dataset_name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_-]/g, "_");
@@ -925,13 +1078,53 @@ export function UserWorkspace({
                   <div>
                     <h2 className="card-title">History</h2>
                     <p className="card-subtitle">
-                      Select an entry from the list to open and inspect it.
+                      Search, rename, tag, and link saved analyses to datasets or projects.
                     </p>
                   </div>
                   <button type="button" className="btn btn-secondary btn-sm" onClick={loadHistory}>
                     <IconRefresh size={14} />
                     <span>Refresh</span>
                   </button>
+                </div>
+
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
+                  <input
+                    type="search"
+                    className="input"
+                    style={{ flex: "1 1 220px" }}
+                    placeholder="Search analyses, code, or datasets..."
+                    aria-label="Search history"
+                    value={historyQuery}
+                    onChange={(e) => setHistoryQuery(e.target.value)}
+                  />
+                  <select
+                    className="select"
+                    aria-label="Filter by tag"
+                    style={{ width: "auto", minWidth: 150 }}
+                    value={historyTagFilter}
+                    onChange={(e) => setHistoryTagFilter(e.target.value)}
+                  >
+                    <option value="">All tags</option>
+                    {allTags.map((t) => (
+                      <option key={t} value={t}>
+                        #{t}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="select"
+                    aria-label="Filter by project"
+                    style={{ width: "auto", minWidth: 170 }}
+                    value={historyProjectFilter}
+                    onChange={(e) => setHistoryProjectFilter(e.target.value)}
+                  >
+                    <option value="">All projects</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={String(p.id)}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div
@@ -972,13 +1165,13 @@ export function UserWorkspace({
                   <div className="empty-state">
                     <h3>
                       {historyTab === "code"
-                        ? "No code files yet"
-                        : "No analysis entries yet"}
+                        ? "No matching code files"
+                        : "No matching analysis entries"}
                     </h3>
                     <p>
-                      {historyTab === "code"
-                        ? "Generate Python or SQL code for a dataset to see your saved files here."
-                        : "Ask a question about a dataset to see your saved answers here."}
+                      {history.length === 0
+                        ? "Ask a question or generate code to see your saved entries here."
+                        : "Try clearing your search or filter selections."}
                     </p>
                   </div>
                 ) : (
@@ -993,11 +1186,11 @@ export function UserWorkspace({
                             aria-selected={isOpen}
                             tabIndex={0}
                             className={`history-file-row ${isOpen ? "history-file-row--active" : ""}`}
-                            onClick={() => setSelectedHistoryId(isOpen ? null : item.id)}
+                            onClick={() => openHistoryItem(item)}
                             onKeyDown={(e) => {
                               if (e.key === "Enter" || e.key === " ") {
                                 e.preventDefault();
-                                setSelectedHistoryId(isOpen ? null : item.id);
+                                openHistoryItem(item);
                               }
                             }}
                           >
@@ -1006,12 +1199,13 @@ export function UserWorkspace({
                                 {item.kind === "code" ? <IconCode size={15} /> : <IconMessage size={15} />}
                               </span>
                               <div style={{ minWidth: 0, flex: 1 }}>
-                                <div className={`history-file-title ${item.kind === "code" ? "mono" : ""}`}>
+                                <div className={`history-file-title ${item.kind === "code" && !item.title ? "mono" : ""}`}>
                                   {formatFileLabel(item)}
                                 </div>
                                 <div className="history-file-meta">
-                                  {item.kind === "code" ? `${item.prompt} · ` : ""}
-                                  {item.dataset_name} · {formatDateTime(item.created_at)}
+                                  {item.dataset_name}
+                                  {item.project_name ? ` · ${item.project_name}` : ""}
+                                  {item.tags?.length ? ` · ${item.tags.map((t) => `#${t}`).join(" ")}` : ""}
                                 </div>
                               </div>
                             </div>
@@ -1041,8 +1235,7 @@ export function UserWorkspace({
                               : "Select an analysis to open"}
                           </h3>
                           <p style={{ marginBottom: 0 }}>
-                            Click any item on the left to view its full details
-                            {historyTab === "code" ? ", run it in the sandbox, or download it." : "."}
+                            Click any item on the left to view its details, rename or tag it, or link it to a project.
                           </p>
                         </div>
                       ) : (
@@ -1074,9 +1267,31 @@ export function UserWorkspace({
                                   ? "Starter template"
                                   : "Local summary"}
                               </span>
-                              <span className="muted" style={{ fontSize: 12.5 }}>
-                                {openedItem.dataset_name} · {formatDateTime(openedItem.created_at)}
-                              </span>
+                              {openedItem.dataset_id ? (
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  onClick={() => {
+                                    setSelectedId(openedItem.dataset_id);
+                                    setActiveTab("data");
+                                  }}
+                                >
+                                  Open {openedItem.dataset_name}
+                                </button>
+                              ) : (
+                                <span className="muted" style={{ fontSize: 12.5 }}>
+                                  {openedItem.dataset_name}
+                                </span>
+                              )}
+                              {openedItem.project_name ? (
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  onClick={() => setActiveTab("projects")}
+                                >
+                                  Project: {openedItem.project_name}
+                                </button>
+                              ) : null}
                             </div>
                             <button
                               type="button"
@@ -1086,6 +1301,63 @@ export function UserWorkspace({
                               Close
                             </button>
                           </div>
+
+                          <div
+                            className="card"
+                            style={{ padding: 12, marginBottom: 12, background: "var(--surface)" }}
+                          >
+                            <div className="two-col" style={{ gap: 10 }}>
+                              <div className="field">
+                                <label htmlFor="hist-rename">Title</label>
+                                <input
+                                  id="hist-rename"
+                                  className="input"
+                                  style={{ padding: "7px 10px", fontSize: 13 }}
+                                  value={editingTitle}
+                                  onChange={(e) => setEditingTitle(e.target.value)}
+                                />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="hist-tags">Tags (comma-separated)</label>
+                                <input
+                                  id="hist-tags"
+                                  className="input"
+                                  style={{ padding: "7px 10px", fontSize: 13 }}
+                                  value={editingTags}
+                                  onChange={(e) => setEditingTags(e.target.value)}
+                                  placeholder="revenue, q2, cleaned"
+                                />
+                              </div>
+                            </div>
+                            <div style={{ display: "flex", gap: 10, alignItems: "flex-end", marginTop: 8, flexWrap: "wrap" }}>
+                              <div className="field" style={{ flex: "1 1 180px" }}>
+                                <label htmlFor="hist-project">Linked project</label>
+                                <select
+                                  id="hist-project"
+                                  className="select"
+                                  style={{ padding: "7px 10px", fontSize: 13 }}
+                                  value={editingProjectId}
+                                  onChange={(e) => setEditingProjectId(e.target.value)}
+                                >
+                                  <option value="">No project</option>
+                                  {projects.map((p) => (
+                                    <option key={p.id} value={String(p.id)}>
+                                      {p.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                disabled={savingHistoryMeta}
+                                onClick={() => handleSaveHistoryMeta(openedItem.id)}
+                              >
+                                {savingHistoryMeta ? "Saving..." : "Save details"}
+                              </button>
+                            </div>
+                          </div>
+
                           <p style={{ fontWeight: 600, marginBottom: 8 }}>{openedItem.prompt}</p>
                           <p
                             className="answer-body secondary"
@@ -1254,6 +1526,27 @@ export function UserWorkspace({
                     Reading and profiling dataset...
                   </p>
                 </section>
+              ) : activeTab === "clean" ? (
+                <CleaningPanel
+                  dataset={activeDataset}
+                  notify={notify}
+                  onCleanedDatasetCreated={(created) => {
+                    setDatasets((prev) => [created.dataset, ...prev]);
+                    setSelectedId(created.dataset.id);
+                    setDetail({ dataset: created.dataset, profile: created.profile });
+                    setActiveTab("data");
+                  }}
+                />
+              ) : activeTab === "explore" ? (
+                <ExplorePanel
+                  dataset={activeDataset}
+                  profile={profile}
+                  projects={projects}
+                  onSaveChartToProject={handleSaveChartToProject}
+                  notify={notify}
+                />
+              ) : activeTab === "compare" ? (
+                <ComparePanel datasets={datasets} activeDatasetId={selectedId} />
               ) : activeTab === "data" ? (
                 <>
                   <section className="kpi-grid">
@@ -1636,17 +1929,86 @@ export function UserWorkspace({
                         </div>
                       </div>
 
-                      <label className="checkbox-row">
-                        <input
-                          type="checkbox"
-                          checked={includeSample}
-                          onChange={(e) => setIncludeSample(e.target.checked)}
-                        />
-                        <span>
-                          Include up to {ollama?.sample_rows_cap ?? 8} sample rows when sending to
-                          local Ollama (uncheck to send schema and summary statistics only).
-                        </span>
-                      </label>
+                      <div
+                        className="card"
+                        style={{ background: "var(--surface-elevated)", padding: 14 }}
+                      >
+                        <div style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 8 }}>
+                          Model &amp; privacy controls
+                        </div>
+                        <div className="form-stack" style={{ gap: 10 }}>
+                          <label className="checkbox-row">
+                            <input
+                              type="checkbox"
+                              checked={localOnly}
+                              onChange={(e) => setLocalOnly(e.target.checked)}
+                            />
+                            <span>
+                              <strong>Local-only mode</strong> — skip Ollama completely and use built-in deterministic summaries / starter templates only.
+                            </span>
+                          </label>
+
+                          {!localOnly ? (
+                            <>
+                              <label className="checkbox-row">
+                                <input
+                                  type="checkbox"
+                                  checked={includeSample}
+                                  onChange={(e) => setIncludeSample(e.target.checked)}
+                                />
+                                <span>
+                                  Include sample rows when querying local Ollama (uncheck to send column names and summary statistics only).
+                                </span>
+                              </label>
+                              {includeSample ? (
+                                <div className="field" style={{ maxWidth: 320 }}>
+                                  <label htmlFor="sample-rows-range">
+                                    Sample rows sent to Ollama: <strong>{Math.min(sampleRows, ollama?.sample_rows_cap ?? 8)}</strong> (max {ollama?.sample_rows_cap ?? 8})
+                                  </label>
+                                  <input
+                                    id="sample-rows-range"
+                                    type="range"
+                                    min={0}
+                                    max={ollama?.sample_rows_cap ?? 8}
+                                    value={Math.min(sampleRows, ollama?.sample_rows_cap ?? 8)}
+                                    onChange={(e) => setSampleRows(Number(e.target.value))}
+                                  />
+                                </div>
+                              ) : null}
+                            </>
+                          ) : null}
+
+                          {projects.length > 0 ? (
+                            <div className="field" style={{ maxWidth: 320 }}>
+                              <label htmlFor="save-to-project">Save to project (optional)</label>
+                              <select
+                                id="save-to-project"
+                                className="select"
+                                value={targetProjectId}
+                                onChange={(e) => setTargetProjectId(e.target.value)}
+                              >
+                                <option value="">None (general history only)</option>
+                                {projects.map((p) => (
+                                  <option key={p.id} value={String(p.id)}>
+                                    {p.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          ) : null}
+
+                          <p className="field-hint">
+                            What gets sent to Ollama:{" "}
+                            {localOnly
+                              ? "Nothing (local-only mode active)."
+                              : `Prompt + column names/types + summary statistics${
+                                  includeSample && sampleRows > 0
+                                    ? ` + ${Math.min(sampleRows, ollama?.sample_rows_cap ?? 8)} sample row(s)`
+                                    : " (no sample rows)"
+                                } to ${ollama?.url || "http://localhost:11434"}.`}
+                          </p>
+                        </div>
+                      </div>
 
                       {(activeTab === "ask" ? askError : codeError) ? (
                         <div className="banner banner--error" role="alert">

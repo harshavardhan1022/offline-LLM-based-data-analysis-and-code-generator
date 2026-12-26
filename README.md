@@ -9,16 +9,17 @@ Your datasets, accounts, and history stay on your own machine in local SQLite st
 ## Key features
 
 ### User workspace
-- Register, sign in, sign out, update profile name, and change password
-- Upload `.csv`, `.tsv`, `.json`, or `.xlsx` files (or try the built-in sample sales dataset)
-- View row/column counts, missing values, duplicates, column types, numeric summary statistics, data preview, and theme-aware summary charts
-- Ask plain-language questions about the active dataset
-  - Uses local Ollama when available
-  - Falls back to real computed local summaries with a clear explanation when Ollama or the model is unavailable
-- Generate Python (`pandas` / `matplotlib`) or SQL analysis code
-  - Displayed safely for review with Copy and Download buttons
-  - **Never executed** by the app
-- Browse and delete personal analysis history
+- Register, sign in, sign out, upload an optional profile photo, and manage structured profile & analysis preferences
+- Upload `.csv`, `.tsv`, `.json`, or `.xlsx` datasets (or load the built-in sample dataset)
+- View row/column counts, missing values, duplicates, column types, numeric summary statistics, data preview (with sorting & filtering), and interactive summary charts
+- **Data cleaning suggestions:** Automatically detect duplicates, missing values, inconsistent categories, and unusual IQR outliers; preview before/after changes and save a new cleaned copy while preserving the original dataset
+- **Interactive visual explorer:** Filter rows, choose X/Y columns and aggregations, and switch between bar, histogram, line, and scatter charts without writing code
+- **Dataset comparison:** Compare two datasets to inspect row/column deltas, added/removed rows, changed cell values, and summary statistics shifts
+- **Saved analysis projects:** Organize a dataset, notes, saved charts, and analyses into private owner-scoped projects
+- **Exportable reports:** Export selected findings, charts, dataset metadata, and notes as a self-contained **HTML** or **PDF** report
+- Ask plain-language questions and generate Python or SQL analysis code with explicit **Model & privacy controls** (local-only mode, sample row cap slider, and exact payload disclosure)
+- Execute Python snippets in a **hardened sandbox** (AST allowlist, isolated child process, 60s timeout, 512 MB memory limit, blocked host file & network access, and inline chart rendering)
+- Search, rename, tag, and link saved analyses in **History** back to datasets and projects
 
 ### Administrator console
 - Separate administrator sign-in (`/admin`) with distinct visual styling
@@ -57,6 +58,7 @@ Your datasets, accounts, and history stay on your own machine in local SQLite st
 - `numpy==2.5.3` — Histograms and numeric calculations
 - `openpyxl==3.1.5` — Excel (`.xlsx`) support
 - `httpx==0.28.1` — Local Ollama HTTP client
+- `reportlab==5.0.1` — PDF report generation
 - `pytest==9.1.1` — Automated verification tests
 
 ### Frontend packages (`frontend/package.json`)

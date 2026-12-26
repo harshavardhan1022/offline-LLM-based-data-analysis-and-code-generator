@@ -102,6 +102,22 @@ CREATE TABLE IF NOT EXISTS analyses (
 
 CREATE INDEX IF NOT EXISTS idx_analyses_user_id ON analyses(user_id);
 
+CREATE TABLE IF NOT EXISTS projects (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    dataset_id INTEGER,
+    notes TEXT NOT NULL DEFAULT '',
+    charts_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+    FOREIGN KEY (dataset_id) REFERENCES datasets (id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_projects_user_id ON projects(user_id);
+
 CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
     value_json TEXT NOT NULL,
@@ -145,13 +161,32 @@ def init_database(settings: Settings) -> None:
     now = utc_now_iso()
     with db_session(settings.db_path) as conn:
         conn.executescript(SCHEMA_SQL)
-        existing_cols = {
+        user_cols = {
             row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()
         }
-        if "avatar_filename" not in existing_cols:
+        if "avatar_filename" not in user_cols:
             conn.execute("ALTER TABLE users ADD COLUMN avatar_filename TEXT;")
-        if "profile_json" not in existing_cols:
+        if "profile_json" not in user_cols:
             conn.execute("ALTER TABLE users ADD COLUMN profile_json TEXT NOT NULL DEFAULT '{}';")
+
+        dataset_cols = {
+            row["name"] for row in conn.execute("PRAGMA table_info(datasets)").fetchall()
+        }
+        if "parent_dataset_id" not in dataset_cols:
+            conn.execute("ALTER TABLE datasets ADD COLUMN parent_dataset_id INTEGER;")
+        if "is_cleaned" not in dataset_cols:
+            conn.execute("ALTER TABLE datasets ADD COLUMN is_cleaned INTEGER NOT NULL DEFAULT 0;")
+
+        analysis_cols = {
+            row["name"] for row in conn.execute("PRAGMA table_info(analyses)").fetchall()
+        }
+        if "title" not in analysis_cols:
+            conn.execute("ALTER TABLE analyses ADD COLUMN title TEXT;")
+        if "tags_json" not in analysis_cols:
+            conn.execute("ALTER TABLE analyses ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]';")
+        if "project_id" not in analysis_cols:
+            conn.execute("ALTER TABLE analyses ADD COLUMN project_id INTEGER;")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_analyses_project_id ON analyses(project_id);")
         for key, value in defaults.items():
             conn.execute(
                 """

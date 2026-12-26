@@ -179,3 +179,39 @@ export const IconArrowRight = ({ size = 16 }) => (
     <polyline points="12 5 19 12 12 19" />
   </svg>
 );
+
+export const IconClean = ({ size = 15 }) => (
+  <svg {...baseProps(size)}>
+    <path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z" />
+    <path d="M5 18l.8 1.8L7.5 20.5l-1.7.7L5 23l-.8-1.8-1.7-.7 1.7-.7L5 18z" />
+  </svg>
+);
+
+export const IconSliders = ({ size = 15 }) => (
+  <svg {...baseProps(size)}>
+    <line x1="4" y1="21" x2="4" y2="14" />
+    <line x1="4" y1="10" x2="4" y2="3" />
+    <line x1="12" y1="21" x2="12" y2="12" />
+    <line x1="12" y1="8" x2="12" y2="3" />
+    <line x1="20" y1="21" x2="20" y2="16" />
+    <line x1="20" y1="12" x2="20" y2="3" />
+    <line x1="1" y1="14" x2="7" y2="14" />
+    <line x1="9" y1="8" x2="15" y2="8" />
+    <line x1="17" y1="16" x2="23" y2="16" />
+  </svg>
+);
+
+export const IconCompare = ({ size = 15 }) => (
+  <svg {...baseProps(size)}>
+    <rect x="3" y="4" width="7" height="16" rx="1.5" />
+    <rect x="14" y="4" width="7" height="16" rx="1.5" />
+    <path d="M10 10h4" />
+    <path d="M14 14h-4" />
+  </svg>
+);
+
+export const IconFolder = ({ size = 15 }) => (
+  <svg {...baseProps(size)}>
+    <path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6z" />
+  </svg>
+);

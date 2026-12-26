@@ -345,3 +345,216 @@ def test_profile_photo_and_structured_profile_persistence(client: TestClient):
     assert del_resp.status_code == 200
     assert del_resp.json()["user"]["avatar_url"] is None
 
+
+def test_data_cleaning_comparison_and_exploration(client: TestClient):
+    _setup_admin(client)
+    client.post("/api/auth/logout", headers=CSRF)
+    _register_user(client, "cleaner@local.test")
+
+    dirty_csv = (
+        b"id,region,amount\n"
+        b"1, North ,100\n"
+        b"1, North ,100\n"
+        b"2,north,200\n"
+        b"3,South,\n"
+        b"4,East,150\n"
+        b"5,West,120\n"
+        b"6,West,130\n"
+        b"7,West,140\n"
+        b"8,West,125\n"
+        b"9,West,9999\n"
+    )
+    up = client.post(
+        "/api/datasets/upload",
+        headers=CSRF,
+        files={"file": ("dirty_sales.csv", io.BytesIO(dirty_csv), "text/csv")},
+    )
+    assert up.status_code == 201, up.text
+    orig_id = up.json()["dataset"]["id"]
+
+    # 1. Detect cleaning suggestions
+    sug_resp = client.get(f"/api/datasets/{orig_id}/cleaning-suggestions")
+    assert sug_resp.status_code == 200
+    categories = {s["category"] for s in sug_resp.json()["suggestions"]}
+    assert "duplicates" in categories
+    assert "missing" in categories
+    assert "inconsistent_categories" in categories
+    assert "unusual_values" in categories
+
+    actions = [s["recommended_action"] for s in sug_resp.json()["suggestions"]]
+
+    # 2. Preview cleaning
+    prev_resp = client.post(
+        f"/api/datasets/{orig_id}/cleaning-preview",
+        headers=CSRF,
+        json={"actions": actions},
+    )
+    assert prev_resp.status_code == 200
+    prev = prev_resp.json()["preview"]
+    assert prev["before"]["row_count"] == 10
+    assert prev["after"]["row_count"] == 9
+    assert prev["after"]["missing_cell_count"] == 0
+    assert prev["after"]["duplicate_rows"] == 0
+
+    # 3. Apply cleaning -> creates NEW dataset, original preserved untouched
+    apply_resp = client.post(
+        f"/api/datasets/{orig_id}/cleaning-apply",
+        headers=CSRF,
+        json={"actions": actions, "new_name": "dirty_sales_cleaned.csv"},
+    )
+    assert apply_resp.status_code == 201, apply_resp.text
+    cleaned_id = apply_resp.json()["dataset"]["id"]
+    assert cleaned_id != orig_id
+    assert apply_resp.json()["dataset"]["is_cleaned"] is True
+    assert apply_resp.json()["dataset"]["parent_dataset_id"] == orig_id
+
+    # Original still has 10 rows & 1 missing cell
+    orig_detail = client.get(f"/api/datasets/{orig_id}").json()
+    assert orig_detail["profile"]["row_count"] == 10
+    assert orig_detail["profile"]["missing_cell_count"] == 1
+
+    # 4. Dataset comparison
+    cmp_resp = client.post(
+        "/api/datasets/compare",
+        headers=CSRF,
+        json={
+            "base_dataset_id": orig_id,
+            "target_dataset_id": cleaned_id,
+            "key_column": "id",
+        },
+    )
+    assert cmp_resp.status_code == 200, cmp_resp.text
+    cmp_data = cmp_resp.json()["comparison"]
+    assert cmp_data["summary"]["base_rows"] == 10
+    assert cmp_data["summary"]["target_rows"] == 9
+    assert cmp_data["summary"]["changed_row_count"] >= 1
+    assert len(cmp_data["stat_shifts"]) >= 1
+
+    # 5. Interactive visual exploration
+    exp_resp = client.post(
+        f"/api/datasets/{cleaned_id}/explore",
+        headers=CSRF,
+        json={
+            "chart_type": "bar",
+            "x_column": "region",
+            "y_column": "amount",
+            "aggregation": "sum",
+            "filters": [{"column": "region", "operator": "not_empty", "value": ""}],
+        },
+    )
+    assert exp_resp.status_code == 200, exp_resp.text
+    assert exp_resp.json()["exploration"]["filtered_row_count"] == 9
+    assert len(exp_resp.json()["exploration"]["points"]) >= 3
+
+
+def test_projects_history_privacy_reports_and_hardened_sandbox(client: TestClient):
+    _setup_admin(client)
+    client.post("/api/auth/logout", headers=CSRF)
+    _register_user(client, "owner@local.test")
+
+    ds_id = client.post("/api/datasets/sample", headers=CSRF).json()["dataset"]["id"]
+
+    # Create project
+    proj_resp = client.post(
+        "/api/projects",
+        headers=CSRF,
+        json={
+            "name": "Q1 Sales Project",
+            "description": "Quarterly review",
+            "dataset_id": ds_id,
+            "notes": "Initial review notes",
+        },
+    )
+    assert proj_resp.status_code == 201, proj_resp.text
+    proj_id = proj_resp.json()["project"]["id"]
+
+    # Local-only mode + sample_rows=0 skips Ollama intentionally
+    ask_resp = client.post(
+        "/api/analysis/ask",
+        headers=CSRF,
+        json={
+            "dataset_id": ds_id,
+            "question": "Give me an overview",
+            "local_only": True,
+            "sample_rows": 0,
+            "project_id": proj_id,
+        },
+    )
+    assert ask_resp.status_code == 200, ask_resp.text
+    ask_item = ask_resp.json()["analysis"]
+    assert ask_item["source"] == "local_summary"
+    assert ask_item["used_sample_rows"] == 0
+    assert ask_item["project_id"] == proj_id
+    assert "Local-only mode" in (ask_item["ollama_notice"] or "")
+
+    # Rename, tag, and search history
+    patch_hist = client.patch(
+        f"/api/analysis/{ask_item['id']}",
+        headers=CSRF,
+        json={"title": "Q1 Overview Summary", "tags": ["q1", "sales"]},
+    )
+    assert patch_hist.status_code == 200
+    assert patch_hist.json()["analysis"]["title"] == "Q1 Overview Summary"
+    assert patch_hist.json()["analysis"]["tags"] == ["q1", "sales"]
+
+    search_resp = client.get("/api/analysis/history?q=Overview&tag=q1")
+    assert search_resp.status_code == 200
+    assert len(search_resp.json()["history"]) == 1
+
+    # Export HTML & PDF reports
+    html_rep = client.post(
+        "/api/reports/export",
+        headers=CSRF,
+        json={
+            "title": "Q1 Sales Report",
+            "format": "html",
+            "project_id": proj_id,
+            "analysis_ids": [ask_item["id"]],
+            "include_charts": True,
+        },
+    )
+    assert html_rep.status_code == 200
+    assert "Q1 Sales Report" in html_rep.text
+    assert "quarterly_sales_sample.csv" in html_rep.text
+
+    pdf_rep = client.post(
+        "/api/reports/export",
+        headers=CSRF,
+        json={
+            "title": "Q1 Sales Report",
+            "format": "pdf",
+            "project_id": proj_id,
+            "analysis_ids": [ask_item["id"]],
+        },
+    )
+    assert pdf_rep.status_code == 200
+    assert pdf_rep.content.startswith(b"%PDF")
+
+    # Owner isolation: another user cannot access owner's project or export their data
+    client.post("/api/auth/logout", headers=CSRF)
+    _register_user(client, "other@local.test", name="Other User")
+    assert client.get(f"/api/projects/{proj_id}").status_code == 404
+    assert (
+        client.post(
+            "/api/reports/export",
+            headers=CSRF,
+            json={"title": "Steal", "format": "html", "project_id": proj_id},
+        ).status_code
+        == 404
+    )
+
+    # Hardened sandbox blocks socket network and host open()
+    other_ds = client.post("/api/datasets/sample", headers=CSRF).json()["dataset"]["id"]
+    net_block = client.post(
+        "/api/analysis/run-code",
+        headers=CSRF,
+        json={"dataset_id": other_ds, "code": "import socket\nsocket.socket()"},
+    )
+    assert net_block.status_code == 400
+    open_block = client.post(
+        "/api/analysis/run-code",
+        headers=CSRF,
+        json={"dataset_id": other_ds, "code": "open('x.txt', 'r')"},
+    )
+    assert open_block.status_code == 400
+

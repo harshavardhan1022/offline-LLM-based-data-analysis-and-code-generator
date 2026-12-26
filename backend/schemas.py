@@ -50,6 +50,9 @@ class AskRequest(BaseModel):
     question: str = Field(..., min_length=2, max_length=1500)
     model: str | None = Field(default=None, max_length=120)
     include_sample: bool = True
+    sample_rows: int | None = Field(default=None, ge=0, le=25)
+    local_only: bool = False
+    project_id: int | None = Field(default=None, ge=1)
 
 
 class GenerateCodeRequest(BaseModel):
@@ -58,12 +61,87 @@ class GenerateCodeRequest(BaseModel):
     language: Literal["python", "sql"] = "python"
     model: str | None = Field(default=None, max_length=120)
     include_sample: bool = True
+    sample_rows: int | None = Field(default=None, ge=0, le=25)
+    local_only: bool = False
+    project_id: int | None = Field(default=None, ge=1)
 
 
 class RunCodeRequest(BaseModel):
     dataset_id: int = Field(..., ge=1)
     code: str = Field(..., min_length=1, max_length=25000)
     analysis_id: int | None = Field(default=None, ge=1)
+
+
+class AnalysisUpdateRequest(BaseModel):
+    title: str | None = Field(default=None, max_length=160)
+    tags: list[str] | None = Field(default=None, max_length=12)
+    project_id: int | None = Field(default=None, ge=0)
+
+
+class CleaningAction(BaseModel):
+    action: Literal[
+        "drop_duplicates",
+        "fill_median",
+        "fill_mode",
+        "drop_missing_rows",
+        "normalize_text",
+        "cap_outliers_iqr",
+    ]
+    column: str | None = Field(default=None, max_length=80)
+
+
+class CleaningRequest(BaseModel):
+    actions: list[CleaningAction] = Field(..., min_length=1, max_length=30)
+    new_name: str | None = Field(default=None, max_length=120)
+
+
+class ExploreFilter(BaseModel):
+    column: str = Field(..., min_length=1, max_length=80)
+    operator: Literal["eq", "contains", "gt", "lt", "not_empty"] = "eq"
+    value: str = Field(default="", max_length=120)
+
+
+class ExploreRequest(BaseModel):
+    chart_type: Literal["bar", "horizontal_bar", "histogram", "line", "scatter"] = "bar"
+    x_column: str = Field(..., min_length=1, max_length=80)
+    y_column: str | None = Field(default=None, max_length=80)
+    aggregation: Literal["count", "sum", "mean", "median"] = "count"
+    filters: list[ExploreFilter] = Field(default_factory=list, max_length=5)
+    limit: int = Field(default=15, ge=3, le=50)
+
+
+class CompareDatasetsRequest(BaseModel):
+    base_dataset_id: int = Field(..., ge=1)
+    target_dataset_id: int = Field(..., ge=1)
+    key_column: str | None = Field(default=None, max_length=80)
+
+
+class ProjectCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    description: str = Field(default="", max_length=500)
+    dataset_id: int | None = Field(default=None, ge=1)
+    notes: str = Field(default="", max_length=4000)
+    charts: list[dict] = Field(default_factory=list, max_length=12)
+    analysis_ids: list[int] = Field(default_factory=list, max_length=50)
+
+
+class ProjectUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    description: str | None = Field(default=None, max_length=500)
+    dataset_id: int | None = Field(default=None, ge=0)
+    notes: str | None = Field(default=None, max_length=4000)
+    charts: list[dict] | None = Field(default=None, max_length=12)
+    analysis_ids: list[int] | None = Field(default=None, max_length=50)
+
+
+class ReportExportRequest(BaseModel):
+    title: str = Field(default="Dataset Analysis Report", min_length=2, max_length=140)
+    format: Literal["html", "pdf"] = "html"
+    dataset_id: int | None = Field(default=None, ge=1)
+    project_id: int | None = Field(default=None, ge=1)
+    analysis_ids: list[int] = Field(default_factory=list, max_length=30)
+    include_charts: bool = True
+    notes: str = Field(default="", max_length=4000)
 
 
 class AdminUserUpdateRequest(BaseModel):

@@ -15,6 +15,8 @@ from .routes.admin import create_admin_router
 from .routes.analysis import create_analysis_router
 from .routes.auth import create_auth_router
 from .routes.datasets import create_datasets_router
+from .routes.projects import create_projects_router
+from .routes.reports import create_reports_router
 from .security import verify_csrf_header
 
 
@@ -62,6 +64,8 @@ def create_app(data_dir_override: Path | None = None) -> FastAPI:
     app.include_router(create_auth_router())
     app.include_router(create_datasets_router())
     app.include_router(create_analysis_router())
+    app.include_router(create_projects_router())
+    app.include_router(create_reports_router())
     app.include_router(create_admin_router())
 
     dist_dir = settings.frontend_dist_dir
