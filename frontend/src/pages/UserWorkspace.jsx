@@ -75,6 +75,7 @@ export function UserWorkspace({
   const [history, setHistory] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [historyTab, setHistoryTab] = useState("analysis");
+  const [selectedHistoryId, setSelectedHistoryId] = useState(null);
 
   // Profile tab
   const [profileName, setProfileName] = useState(user.full_name || "");
@@ -478,6 +479,15 @@ export function UserWorkspace({
           const analysisHistory = history.filter((item) => item.kind !== "code");
           const codeHistory = history.filter((item) => item.kind === "code");
           const visibleItems = historyTab === "code" ? codeHistory : analysisHistory;
+          const openedItem =
+            visibleItems.find((item) => item.id === selectedHistoryId) || null;
+
+          const formatFileLabel = (item) => {
+            if (item.kind !== "code") return item.prompt;
+            const ext = item.language === "sql" ? "sql" : "py";
+            const stem = item.dataset_name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_-]/g, "_");
+            return `${stem}_${item.id}.${ext}`;
+          };
 
           return (
             <section className="stack-md anim-panel">
@@ -486,7 +496,7 @@ export function UserWorkspace({
                   <div>
                     <h2 className="card-title">History</h2>
                     <p className="card-subtitle">
-                      Your past plain-language analyses and generated code, stored locally for your account only.
+                      Select an entry from the list to open and inspect it.
                     </p>
                   </div>
                   <button type="button" className="btn btn-secondary btn-sm" onClick={loadHistory}>
@@ -506,7 +516,10 @@ export function UserWorkspace({
                     role="tab"
                     className="auth-tab"
                     aria-selected={historyTab === "analysis"}
-                    onClick={() => setHistoryTab("analysis")}
+                    onClick={() => {
+                      setHistoryTab("analysis");
+                      setSelectedHistoryId(null);
+                    }}
                   >
                     Analysis history ({analysisHistory.length})
                   </button>
@@ -515,7 +528,10 @@ export function UserWorkspace({
                     role="tab"
                     className="auth-tab"
                     aria-selected={historyTab === "code"}
-                    onClick={() => setHistoryTab("code")}
+                    onClick={() => {
+                      setHistoryTab("code");
+                      setSelectedHistoryId(null);
+                    }}
                   >
                     Code history ({codeHistory.length})
                   </button>
@@ -527,73 +543,138 @@ export function UserWorkspace({
                   <div className="empty-state">
                     <h3>
                       {historyTab === "code"
-                        ? "No code history yet"
-                        : "No analysis history yet"}
+                        ? "No code files yet"
+                        : "No analysis entries yet"}
                     </h3>
                     <p>
                       {historyTab === "code"
-                        ? "Generate Python or SQL code for a dataset to see your snippets saved here."
-                        : "Ask a question about a dataset to see your plain-language answers saved here."}
+                        ? "Generate Python or SQL code for a dataset to see your saved files here."
+                        : "Ask a question about a dataset to see your saved answers here."}
                     </p>
                   </div>
                 ) : (
-                  <div className="stack-md">
-                    {visibleItems.map((item) => (
-                      <article
-                        key={item.id}
-                        className="card"
-                        style={{ background: "var(--surface-elevated)", padding: 16 }}
-                      >
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: 10,
-                            flexWrap: "wrap",
-                            marginBottom: 8,
-                          }}
-                        >
-                          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                            <span className="badge badge--accent">
-                              {item.kind === "code"
-                                ? `${(item.language || "python").toUpperCase()} code`
-                                : "Question"}
-                            </span>
-                            <span className="badge">
-                              {item.source === "ollama"
-                                ? `Ollama · ${item.model_used}`
-                                : item.source === "template"
-                                ? "Starter template"
-                                : "Local summary"}
-                            </span>
-                            <span className="muted" style={{ fontSize: 12.5 }}>
-                              {item.dataset_name} · {formatDateTime(item.created_at)}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            onClick={() => handleDeleteHistoryItem(item.id)}
-                            aria-label={`Delete history item ${item.id}`}
+                  <div className="history-explorer">
+                    <div className="history-file-list" role="listbox" aria-label="Saved items">
+                      {visibleItems.map((item) => {
+                        const isOpen = openedItem?.id === item.id;
+                        return (
+                          <div
+                            key={item.id}
+                            role="option"
+                            aria-selected={isOpen}
+                            tabIndex={0}
+                            className={`history-file-row ${isOpen ? "history-file-row--active" : ""}`}
+                            onClick={() => setSelectedHistoryId(isOpen ? null : item.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                setSelectedHistoryId(isOpen ? null : item.id);
+                              }
+                            }}
                           >
-                            <IconTrash size={14} />
-                          </button>
+                            <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: 1 }}>
+                              <span className="history-file-icon" aria-hidden="true">
+                                {item.kind === "code" ? <IconCode size={15} /> : <IconMessage size={15} />}
+                              </span>
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div className={`history-file-title ${item.kind === "code" ? "mono" : ""}`}>
+                                  {formatFileLabel(item)}
+                                </div>
+                                <div className="history-file-meta">
+                                  {item.kind === "code" ? `${item.prompt} · ` : ""}
+                                  {item.dataset_name} · {formatDateTime(item.created_at)}
+                                </div>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (selectedHistoryId === item.id) setSelectedHistoryId(null);
+                                handleDeleteHistoryItem(item.id);
+                              }}
+                              aria-label={`Delete ${formatFileLabel(item)}`}
+                            >
+                              <IconTrash size={14} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div>
+                      {!openedItem ? (
+                        <div className="empty-state" style={{ padding: "44px 20px" }}>
+                          <h3>
+                            {historyTab === "code"
+                              ? "Select a code file to open"
+                              : "Select an analysis to open"}
+                          </h3>
+                          <p style={{ marginBottom: 0 }}>
+                            Click any item on the left to view its full details
+                            {historyTab === "code" ? ", run it in the sandbox, or download it." : "."}
+                          </p>
                         </div>
-                        <p style={{ fontWeight: 600, marginBottom: 6 }}>{item.prompt}</p>
-                        <p className="answer-body secondary" style={{ marginBottom: item.generated_code ? 12 : 0 }}>
-                          {item.response_text}
-                        </p>
-                        {item.generated_code ? (
-                          <CodeViewer
-                            code={item.generated_code}
-                            language={item.language || "python"}
-                            analysisId={item.id}
-                            datasetId={item.dataset_id}
-                          />
-                        ) : null}
-                      </article>
-                    ))}
+                      ) : (
+                        <article
+                          key={openedItem.id}
+                          className="card anim-panel"
+                          style={{ background: "var(--surface-elevated)", padding: 18 }}
+                        >
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: 10,
+                              flexWrap: "wrap",
+                              marginBottom: 10,
+                            }}
+                          >
+                            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                              <span className="badge badge--accent">
+                                {openedItem.kind === "code"
+                                  ? `${(openedItem.language || "python").toUpperCase()} code`
+                                  : "Question"}
+                              </span>
+                              <span className="badge">
+                                {openedItem.source === "ollama"
+                                  ? `Ollama · ${openedItem.model_used}`
+                                  : openedItem.source === "template"
+                                  ? "Starter template"
+                                  : "Local summary"}
+                              </span>
+                              <span className="muted" style={{ fontSize: 12.5 }}>
+                                {openedItem.dataset_name} · {formatDateTime(openedItem.created_at)}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => setSelectedHistoryId(null)}
+                            >
+                              Close
+                            </button>
+                          </div>
+                          <p style={{ fontWeight: 600, marginBottom: 8 }}>{openedItem.prompt}</p>
+                          <p
+                            className="answer-body secondary"
+                            style={{ marginBottom: openedItem.generated_code ? 14 : 0 }}
+                          >
+                            {openedItem.response_text}
+                          </p>
+                          {openedItem.generated_code ? (
+                            <CodeViewer
+                              code={openedItem.generated_code}
+                              language={openedItem.language || "python"}
+                              analysisId={openedItem.id}
+                              datasetId={openedItem.dataset_id}
+                            />
+                          ) : null}
+                        </article>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
