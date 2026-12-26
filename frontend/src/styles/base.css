@@ -819,6 +819,46 @@ tbody tr:hover {
   flex-wrap: wrap;
 }
 
+.code-run-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.run-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(360px, calc(100vw - 48px));
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  box-shadow: var(--shadow-lg);
+  z-index: 60;
+  text-align: left;
+  white-space: normal;
+}
+
+.run-popover h4 {
+  font-size: 14.5px;
+  font-weight: 650;
+  margin-bottom: 4px;
+}
+
+.run-popover p {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.run-popover-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 .code-pre {
   margin: 0;
   padding: 16px;

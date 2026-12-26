@@ -1,6 +1,5 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { IconAlert, IconCheck, IconCopy, IconDownload, IconPlay } from "./Icons";
-import { ConfirmDialog } from "./ConfirmDialog";
 import { apiRequest } from "../lib/api";
 
 export function CodeViewer({
@@ -15,8 +14,27 @@ export function CodeViewer({
   const [running, setRunning] = useState(false);
   const [runResult, setRunResult] = useState(null);
   const [runError, setRunError] = useState("");
+  const anchorRef = useRef(null);
 
   const canRun = language === "python" && Boolean(datasetId);
+
+  useEffect(() => {
+    if (!confirmRunOpen) return;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") setConfirmRunOpen(false);
+    };
+    const onPointerDown = (event) => {
+      if (anchorRef.current && !anchorRef.current.contains(event.target)) {
+        setConfirmRunOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("mousedown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [confirmRunOpen]);
 
   const handleCopy = async () => {
     try {
@@ -67,23 +85,57 @@ export function CodeViewer({
 
   return (
     <div className="stack-md">
-      <div className="code-box">
-        <div className="code-toolbar">
+      <div className="code-box" style={{ overflow: "visible" }}>
+        <div className="code-toolbar" style={{ borderRadius: "var(--radius-md) var(--radius-md) 0 0" }}>
           <span className="badge badge--accent">
             {language === "sql" ? "SQL" : "Python"} ·{" "}
             {canRun ? "Sandboxed runner available" : "Review only"}
           </span>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             {canRun ? (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => setConfirmRunOpen(true)}
-                disabled={running}
-              >
-                {running ? <span className="spinner" aria-hidden="true" /> : <IconPlay size={14} />}
-                <span>{running ? "Running..." : "Run code"}</span>
-              </button>
+              <div className="code-run-anchor" ref={anchorRef}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  aria-expanded={confirmRunOpen}
+                  aria-haspopup="dialog"
+                  onClick={() => setConfirmRunOpen((prev) => !prev)}
+                  disabled={running}
+                >
+                  {running ? <span className="spinner" aria-hidden="true" /> : <IconPlay size={14} />}
+                  <span>{running ? "Running..." : "Run code"}</span>
+                </button>
+
+                {confirmRunOpen ? (
+                  <div
+                    className="run-popover anim-panel"
+                    role="dialog"
+                    aria-labelledby="run-popover-title"
+                  >
+                    <h4 id="run-popover-title">Run this Python code?</h4>
+                    <p>
+                      Runs locally in a restricted sandbox against your active dataset (60-second
+                      limit, no file writing, network, or shell access).
+                    </p>
+                    <div className="run-popover-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setConfirmRunOpen(false)}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={handleExecute}
+                      >
+                        Run in sandbox
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
             ) : null}
             <button type="button" className="btn btn-secondary btn-sm" onClick={handleCopy}>
               {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
@@ -95,7 +147,7 @@ export function CodeViewer({
             </button>
           </div>
         </div>
-        <pre className="code-pre">
+        <pre className="code-pre" style={{ borderRadius: "0 0 var(--radius-md) var(--radius-md)" }}>
           <code>{code}</code>
         </pre>
       </div>
@@ -182,15 +234,6 @@ export function CodeViewer({
           ) : null}
         </div>
       ) : null}
-
-      <ConfirmDialog
-        open={confirmRunOpen}
-        title="Run this Python code?"
-        description="It will run locally in a restricted sandbox against your active dataset (60-second limit, no file writing, no network or shell access). Please review the code before continuing."
-        confirmLabel="Run in sandbox"
-        onConfirm={handleExecute}
-        onCancel={() => setConfirmRunOpen(false)}
-      />
     </div>
   );
 }
