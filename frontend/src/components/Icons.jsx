@@ -172,3 +172,10 @@ export const IconPlay = ({ size = 15 }) => (
     <polygon points="6 4 20 12 6 20 6 4" />
   </svg>
 );
+
+export const IconArrowRight = ({ size = 16 }) => (
+  <svg {...baseProps(size)}>
+    <line x1="5" y1="12" x2="19" y2="12" />
+    <polyline points="12 5 19 12 12 19" />
+  </svg>
+);

@@ -88,6 +88,18 @@
   }
 }
 
+.auth-intro--leaving {
+  opacity: 0;
+  transform: translateX(-16px);
+  transition: opacity 240ms ease, transform 240ms ease;
+}
+
+.auth-card--centering {
+  position: relative;
+  z-index: 50;
+  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
+}
+
 .anim-auth-enter {
   animation: lda-auth-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }

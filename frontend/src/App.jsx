@@ -7,6 +7,7 @@ import { UserAuthPage } from "./pages/UserAuthPage";
 import { AdminAuthPage } from "./pages/AdminAuthPage";
 import { UserWorkspace } from "./pages/UserWorkspace";
 import { AdminDashboard } from "./pages/AdminDashboard";
+import { WelcomePage } from "./pages/WelcomePage";
 import { apiRequest } from "./lib/api";
 import { applyTheme, getInitialTheme, hasSavedThemePreference } from "./lib/theme";
 
@@ -24,6 +25,7 @@ export function App() {
   const [maintenanceNotice, setMaintenanceNotice] = useState("");
   const [maxUploadMb, setMaxUploadMb] = useState(10);
   const [user, setUser] = useState(null);
+  const [showWelcome, setShowWelcome] = useState(false);
   const [authPortal, setAuthPortal] = useState(() =>
     window.location.pathname.startsWith("/admin") ? "admin" : "user"
   );
@@ -133,6 +135,7 @@ export function App() {
     runAuthTransition("login", "admin", "Preparing admin dashboard...", () => {
       setNeedsSetup(false);
       setUser(createdAdmin);
+      setShowWelcome(true);
       window.history.replaceState({}, "", "/admin");
     });
   };
@@ -141,9 +144,10 @@ export function App() {
     const label =
       portal === "admin"
         ? "Opening administrator console..."
-        : "Opening your workspace...";
+        : "Signing you in...";
     runAuthTransition("login", portal, label, () => {
       setUser(authenticatedUser);
+      setShowWelcome(true);
       window.history.replaceState({}, "", portal === "admin" ? "/admin" : "/");
     });
   };
@@ -157,6 +161,7 @@ export function App() {
     }
     runAuthTransition("logout", portal, "Signing out...", () => {
       setUser(null);
+      setShowWelcome(false);
       setAuthPortal(portal);
       window.history.replaceState({}, "", portal === "admin" ? "/admin" : "/");
     });
@@ -203,6 +208,16 @@ export function App() {
         theme={theme}
         onToggleTheme={handleToggleTheme}
         onComplete={handleSetupComplete}
+      />
+    );
+  } else if (user && showWelcome) {
+    view = (
+      <WelcomePage
+        user={user}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+        onContinue={() => setShowWelcome(false)}
+        onLogout={handleLogout}
       />
     );
   } else if (user && user.portal === "admin" && user.role === "admin") {

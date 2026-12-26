@@ -21,6 +21,8 @@ export function UserAuthPage({
   const avatarInputRef = useRef(null);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [centerOffset, setCenterOffset] = useState(null);
+  const cardRef = useRef(null);
 
   useEffect(() => {
     return () => {
@@ -83,10 +85,25 @@ export function UserAuthPage({
         }
       }
 
+      const reduced =
+        typeof window !== "undefined" &&
+        window.matchMedia &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      if (!reduced && cardRef.current) {
+        const rect = cardRef.current.getBoundingClientRect();
+        const dx = Math.round(window.innerWidth / 2 - (rect.left + rect.width / 2));
+        const dy = Math.round(window.innerHeight / 2 - (rect.top + rect.height / 2));
+        setCenterOffset({ x: dx, y: dy });
+        window.setTimeout(() => {
+          onAuthenticated(data.user, "user");
+        }, 300);
+        return;
+      }
+
       onAuthenticated(data.user, "user");
     } catch (err) {
       setError(err.message);
-    } finally {
       setSubmitting(false);
     }
   };
@@ -99,7 +116,7 @@ export function UserAuthPage({
       </header>
 
       <main id="main-content" className="auth-main anim-auth-enter">
-        <section className="auth-intro">
+        <section className={`auth-intro ${centerOffset ? "auth-intro--leaving" : ""}`}>
           <h1>Explore your data privately on your own machine.</h1>
           <p>
             Upload spreadsheets or tables, read clear summaries, ask questions in plain language,
@@ -127,7 +144,16 @@ export function UserAuthPage({
           </ul>
         </section>
 
-        <section className="auth-card" aria-labelledby="user-auth-heading">
+        <section
+          ref={cardRef}
+          className={`auth-card ${centerOffset ? "auth-card--centering" : ""}`}
+          style={
+            centerOffset
+              ? { transform: `translate3d(${centerOffset.x}px, ${centerOffset.y}px, 0)` }
+              : undefined
+          }
+          aria-labelledby="user-auth-heading"
+        >
           <h2 id="user-auth-heading">
             {mode === "register" ? "Create an account" : "Welcome back"}
           </h2>

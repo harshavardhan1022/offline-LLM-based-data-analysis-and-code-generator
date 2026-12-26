@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { BrandMark } from "../components/BrandMark";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { IconAlert, IconShield } from "../components/Icons";
@@ -9,6 +9,8 @@ export function AdminAuthPage({ theme, onToggleTheme, onAuthenticated, onBackToU
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [centerOffset, setCenterOffset] = useState(null);
+  const cardRef = useRef(null);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -19,10 +21,25 @@ export function AdminAuthPage({ theme, onToggleTheme, onAuthenticated, onBackToU
         method: "POST",
         body: { email: email.trim(), password },
       });
+      const reduced =
+        typeof window !== "undefined" &&
+        window.matchMedia &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      if (!reduced && cardRef.current) {
+        const rect = cardRef.current.getBoundingClientRect();
+        const dx = Math.round(window.innerWidth / 2 - (rect.left + rect.width / 2));
+        const dy = Math.round(window.innerHeight / 2 - (rect.top + rect.height / 2));
+        setCenterOffset({ x: dx, y: dy });
+        window.setTimeout(() => {
+          onAuthenticated(data.user, "admin");
+        }, 300);
+        return;
+      }
+
       onAuthenticated(data.user, "admin");
     } catch (err) {
       setError(err.message);
-    } finally {
       setSubmitting(false);
     }
   };
@@ -35,7 +52,7 @@ export function AdminAuthPage({ theme, onToggleTheme, onAuthenticated, onBackToU
       </header>
 
       <main id="main-content" className="auth-main anim-auth-enter">
-        <section className="auth-intro">
+        <section className={`auth-intro ${centerOffset ? "auth-intro--leaving" : ""}`}>
           <span className="badge badge--admin" style={{ marginBottom: 14 }}>
             <IconShield size={13} />
             Administrator portal
@@ -53,7 +70,16 @@ export function AdminAuthPage({ theme, onToggleTheme, onAuthenticated, onBackToU
           </div>
         </section>
 
-        <section className="auth-card" aria-labelledby="admin-auth-heading">
+        <section
+          ref={cardRef}
+          className={`auth-card ${centerOffset ? "auth-card--centering" : ""}`}
+          style={
+            centerOffset
+              ? { transform: `translate3d(${centerOffset.x}px, ${centerOffset.y}px, 0)` }
+              : undefined
+          }
+          aria-labelledby="admin-auth-heading"
+        >
           <h2 id="admin-auth-heading">Administrator sign-in</h2>
           <p className="muted" style={{ fontSize: 13.5, marginBottom: 18 }}>
             Sign in with an account that has the administrator role.
