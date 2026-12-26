@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import re
 import secrets
 import sqlite3
@@ -161,6 +162,8 @@ class AuthenticatedUser:
     portal: str
     created_at: str
     last_login_at: str | None
+    avatar_url: str | None
+    profile_data: dict
 
 
 def get_session_user(
@@ -173,7 +176,9 @@ def get_session_user(
     row = conn.execute(
         """
         SELECT u.id, u.email, u.full_name, u.role, u.is_active,
-               u.created_at, u.last_login_at, s.portal, s.expires_at
+               u.created_at, u.updated_at, u.last_login_at,
+               u.avatar_filename, u.profile_json,
+               s.portal, s.expires_at
         FROM sessions s
         JOIN users u ON u.id = s.user_id
         WHERE s.token_hash = ?
@@ -191,6 +196,19 @@ def get_session_user(
         )
         return None
 
+    try:
+        profile_data = json.loads(row["profile_json"]) if row["profile_json"] else {}
+        if not isinstance(profile_data, dict):
+            profile_data = {}
+    except (ValueError, TypeError):
+        profile_data = {}
+
+    avatar_url = (
+        f"/api/auth/avatar?v={row['updated_at']}"
+        if row["avatar_filename"]
+        else None
+    )
+
     return AuthenticatedUser(
         id=row["id"],
         email=row["email"],
@@ -200,6 +218,8 @@ def get_session_user(
         portal=row["portal"],
         created_at=row["created_at"],
         last_login_at=row["last_login_at"],
+        avatar_url=avatar_url,
+        profile_data=profile_data,
     )
 
 

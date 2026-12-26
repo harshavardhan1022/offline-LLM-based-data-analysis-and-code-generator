@@ -131,6 +131,7 @@ CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DE
 def init_database(settings: Settings) -> None:
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     settings.uploads_dir.mkdir(parents=True, exist_ok=True)
+    settings.avatars_dir.mkdir(parents=True, exist_ok=True)
 
     defaults: dict[str, Any] = {
         "allow_registration": settings.default_allow_registration,
@@ -144,6 +145,13 @@ def init_database(settings: Settings) -> None:
     now = utc_now_iso()
     with db_session(settings.db_path) as conn:
         conn.executescript(SCHEMA_SQL)
+        existing_cols = {
+            row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()
+        }
+        if "avatar_filename" not in existing_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN avatar_filename TEXT;")
+        if "profile_json" not in existing_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN profile_json TEXT NOT NULL DEFAULT '{}';")
         for key, value in defaults.items():
             conn.execute(
                 """

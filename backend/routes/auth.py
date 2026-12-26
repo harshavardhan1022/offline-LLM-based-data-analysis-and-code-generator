@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
+import uuid
+from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile, status
+from fastapi.responses import FileResponse
 
 from ..config import Settings
 from ..database import db_session, get_app_settings, utc_now_iso, write_audit_log
@@ -33,6 +37,16 @@ from ..security import (
 )
 
 
+def _parse_profile_json(raw: str | None) -> dict[str, Any]:
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, dict) else {}
+    except json.JSONDecodeError:
+        return {}
+
+
 def _serialize_user(user: AuthenticatedUser | sqlite3.Row, portal: str | None = None) -> dict[str, Any]:
     if isinstance(user, AuthenticatedUser):
         return {
@@ -44,7 +58,11 @@ def _serialize_user(user: AuthenticatedUser | sqlite3.Row, portal: str | None = 
             "portal": portal or user.portal,
             "created_at": user.created_at,
             "last_login_at": user.last_login_at,
+            "avatar_url": user.avatar_url,
+            "profile_data": user.profile_data,
         }
+    has_avatar = bool(user["avatar_filename"]) if "avatar_filename" in user.keys() else False
+    profile_data = _parse_profile_json(user["profile_json"]) if "profile_json" in user.keys() else {}
     return {
         "id": user["id"],
         "email": user["email"],
@@ -54,6 +72,8 @@ def _serialize_user(user: AuthenticatedUser | sqlite3.Row, portal: str | None = 
         "portal": portal or user["role"],
         "created_at": user["created_at"],
         "last_login_at": user["last_login_at"],
+        "avatar_url": f"/api/auth/avatar?v={user['updated_at']}" if has_avatar else None,
+        "profile_data": profile_data,
     }
 
 
@@ -381,11 +401,22 @@ def create_auth_router() -> APIRouter:
                 detail="Name must be at least 2 characters long.",
             )
         settings: Settings = request.app.state.settings
+        profile_json_str = (
+            json.dumps(payload.profile_data.model_dump())
+            if payload.profile_data is not None
+            else None
+        )
         with db_session(settings.db_path) as conn:
-            conn.execute(
-                "UPDATE users SET full_name = ?, updated_at = ? WHERE id = ?",
-                (full_name, utc_now_iso(), user.id),
-            )
+            if profile_json_str is not None:
+                conn.execute(
+                    "UPDATE users SET full_name = ?, profile_json = ?, updated_at = ? WHERE id = ?",
+                    (full_name, profile_json_str, utc_now_iso(), user.id),
+                )
+            else:
+                conn.execute(
+                    "UPDATE users SET full_name = ?, updated_at = ? WHERE id = ?",
+                    (full_name, utc_now_iso(), user.id),
+                )
             row = conn.execute("SELECT * FROM users WHERE id = ?", (user.id,)).fetchone()
             write_audit_log(
                 conn,
@@ -398,6 +429,83 @@ def create_auth_router() -> APIRouter:
                 ip_address=get_client_ip(request),
             )
         return {"user": _serialize_user(row, portal=user.portal), "message": "Profile saved."}
+
+    @router.post("/avatar")
+    async def upload_avatar(request: Request, file: UploadFile = File(...)) -> dict[str, Any]:
+        user = require_authenticated(request)
+        settings: Settings = request.app.state.settings
+        allowed_exts = {".png", ".jpg", ".jpeg", ".webp"}
+        ext = Path(file.filename or "").suffix.lower()
+        if ext not in allowed_exts:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Please upload a PNG, JPG, or WEBP image.",
+            )
+        max_bytes = 2 * 1024 * 1024
+        raw = await file.read(max_bytes + 1)
+        if not raw:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="The selected image file is empty.",
+            )
+        if len(raw) > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="Profile photo must be 2 MB or smaller.",
+            )
+
+        settings.avatars_dir.mkdir(parents=True, exist_ok=True)
+        stored_name = f"{uuid.uuid4().hex}{ext}"
+        (settings.avatars_dir / stored_name).write_bytes(raw)
+
+        with db_session(settings.db_path) as conn:
+            old = conn.execute(
+                "SELECT avatar_filename FROM users WHERE id = ?", (user.id,)
+            ).fetchone()
+            conn.execute(
+                "UPDATE users SET avatar_filename = ?, updated_at = ? WHERE id = ?",
+                (stored_name, utc_now_iso(), user.id),
+            )
+            row = conn.execute("SELECT * FROM users WHERE id = ?", (user.id,)).fetchone()
+
+        if old and old["avatar_filename"]:
+            (settings.avatars_dir / old["avatar_filename"]).unlink(missing_ok=True)
+
+        return {"user": _serialize_user(row, portal=user.portal), "message": "Profile photo updated."}
+
+    @router.get("/avatar")
+    def get_avatar(request: Request):
+        user = require_authenticated(request)
+        settings: Settings = request.app.state.settings
+        with db_session(settings.db_path) as conn:
+            row = conn.execute(
+                "SELECT avatar_filename FROM users WHERE id = ?", (user.id,)
+            ).fetchone()
+        if not row or not row["avatar_filename"]:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No profile photo.")
+        path = settings.avatars_dir / row["avatar_filename"]
+        if not path.exists():
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No profile photo.")
+        return FileResponse(str(path))
+
+    @router.delete("/avatar")
+    def delete_avatar(request: Request) -> dict[str, Any]:
+        user = require_authenticated(request)
+        settings: Settings = request.app.state.settings
+        with db_session(settings.db_path) as conn:
+            old = conn.execute(
+                "SELECT avatar_filename FROM users WHERE id = ?", (user.id,)
+            ).fetchone()
+            conn.execute(
+                "UPDATE users SET avatar_filename = NULL, updated_at = ? WHERE id = ?",
+                (utc_now_iso(), user.id),
+            )
+            row = conn.execute("SELECT * FROM users WHERE id = ?", (user.id,)).fetchone()
+
+        if old and old["avatar_filename"]:
+            (settings.avatars_dir / old["avatar_filename"]).unlink(missing_ok=True)
+
+        return {"user": _serialize_user(row, portal=user.portal), "message": "Profile photo removed."}
 
     @router.post("/password")
     def change_password(

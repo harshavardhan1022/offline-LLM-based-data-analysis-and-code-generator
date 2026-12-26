@@ -72,7 +72,9 @@ export function UserWorkspace({
 
   // Code tab
   const [codeGoal, setCodeGoal] = useState("");
-  const [codeLanguage, setCodeLanguage] = useState("python");
+  const [codeLanguage, setCodeLanguage] = useState(
+    user.profile_data?.preferred_language === "sql" ? "sql" : "python"
+  );
   const [generatingCode, setGeneratingCode] = useState(false);
   const [latestCode, setLatestCode] = useState(null);
   const [codeError, setCodeError] = useState("");
@@ -84,7 +86,26 @@ export function UserWorkspace({
   const [selectedHistoryId, setSelectedHistoryId] = useState(null);
 
   // Profile tab
+  const savedProfile = user.profile_data || {};
   const [profileName, setProfileName] = useState(user.full_name || "");
+  const [profileData, setProfileData] = useState({
+    headline: savedProfile.headline || "",
+    bio: savedProfile.bio || "",
+    analyst_track: savedProfile.analyst_track || "Data Analyst",
+    experience_level: savedProfile.experience_level || "Intermediate",
+    primary_goal: savedProfile.primary_goal || "Explore & clean data",
+    work_style: savedProfile.work_style || "Detail-oriented",
+    preferred_language: savedProfile.preferred_language || "python",
+    explanation_style: savedProfile.explanation_style || "Concise",
+  });
+  const [openProfileSections, setOpenProfileSections] = useState({
+    personal: true,
+    candidate: true,
+    preferences: false,
+    security: false,
+  });
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const avatarInputRef = useRef(null);
   const [savingProfile, setSavingProfile] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -292,15 +313,56 @@ export function UserWorkspace({
     try {
       const data = await apiRequest("/api/auth/profile", {
         method: "PATCH",
-        body: { full_name: profileName.trim() },
+        body: { full_name: profileName.trim(), profile_data: profileData },
       });
       onUserUpdated(data.user);
+      setCodeLanguage(profileData.preferred_language === "sql" ? "sql" : "python");
       notify("Profile saved.", "success");
     } catch (err) {
       setProfileError(err.message);
     } finally {
       setSavingProfile(false);
     }
+  };
+
+  const handleUploadAvatar = async (file) => {
+    if (!file) return;
+    setProfileError("");
+    setUploadingAvatar(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const data = await apiRequest("/api/auth/avatar", {
+        method: "POST",
+        body: formData,
+        isFormData: true,
+      });
+      onUserUpdated(data.user);
+      notify("Profile photo updated.", "success");
+    } catch (err) {
+      setProfileError(err.message);
+    } finally {
+      setUploadingAvatar(false);
+      if (avatarInputRef.current) avatarInputRef.current.value = "";
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    setProfileError("");
+    setUploadingAvatar(true);
+    try {
+      const data = await apiRequest("/api/auth/avatar", { method: "DELETE" });
+      onUserUpdated(data.user);
+      notify("Profile photo removed.", "success");
+    } catch (err) {
+      setProfileError(err.message);
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const toggleProfileSection = (key) => {
+    setOpenProfileSections((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
   const handleChangePassword = async (event) => {
@@ -441,92 +503,378 @@ export function UserWorkspace({
 
         <main id="main-content" className="workspace-content">
 
-        {activeTab === "profile" ? (
-          <div className="two-col anim-panel">
-            <section className="card">
-              <div className="card-header">
-                <div>
-                  <h2 className="card-title">Your profile</h2>
-                  <p className="card-subtitle">Manage your display name and review account details.</p>
+        {activeTab === "profile" ? (() => {
+          const initials = (user.full_name || user.email || "U")
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((part) => part[0]?.toUpperCase() || "")
+            .join("");
+
+          return (
+            <div className="profile-layout anim-panel">
+              {/* Centered Profile Photo Hero */}
+              <section className="profile-hero">
+                <div className="avatar-circle" aria-label="Profile photo">
+                  {user.avatar_url ? (
+                    <img src={user.avatar_url} alt={`${user.full_name}'s profile`} />
+                  ) : (
+                    <span>{initials}</span>
+                  )}
                 </div>
-              </div>
+
+                <div>
+                  <h2 style={{ fontSize: 20, fontWeight: 700 }}>{user.full_name}</h2>
+                  <p className="muted" style={{ fontSize: 13.5, marginTop: 2 }}>
+                    {profileData.headline || profileData.analyst_track} · {profileData.experience_level}
+                  </p>
+                </div>
+
+                <div className="chip-row" style={{ justifyContent: "center" }}>
+                  <span className="badge badge--accent">{profileData.analyst_track}</span>
+                  <span className="badge">{profileData.work_style}</span>
+                  <span className="badge">{profileData.primary_goal}</span>
+                </div>
+
+                <input
+                  ref={avatarInputRef}
+                  type="file"
+                  accept=".png,.jpg,.jpeg,.webp"
+                  style={{ display: "none" }}
+                  onChange={(e) => handleUploadAvatar(e.target.files?.[0])}
+                />
+                <div className="profile-photo-actions">
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => avatarInputRef.current?.click()}
+                    disabled={uploadingAvatar}
+                  >
+                    {uploadingAvatar ? "Uploading..." : user.avatar_url ? "Change photo" : "Upload photo"}
+                  </button>
+                  {user.avatar_url ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={handleRemoveAvatar}
+                      disabled={uploadingAvatar}
+                    >
+                      Remove
+                    </button>
+                  ) : null}
+                </div>
+                <span className="field-hint">PNG, JPG, or WEBP up to 2 MB (stored locally).</span>
+              </section>
+
               {profileError ? (
-                <div className="banner banner--error" role="alert" style={{ marginBottom: 14 }}>
+                <div className="banner banner--error" role="alert">
                   <IconAlert size={16} />
                   <span>{profileError}</span>
                 </div>
               ) : null}
-              <form className="form-stack" onSubmit={handleSaveProfile}>
-                <div className="field">
-                  <label htmlFor="profile-name">Full name</label>
-                  <input
-                    id="profile-name"
-                    className="input"
-                    required
-                    minLength={2}
-                    value={profileName}
-                    onChange={(e) => setProfileName(e.target.value)}
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="profile-email">Email address</label>
-                  <input id="profile-email" className="input" value={user.email} disabled />
-                </div>
-                <div className="field">
-                  <span className="muted" style={{ fontSize: 12.5 }}>
-                    Account role: <strong>{user.role}</strong> · Joined {formatDateTime(user.created_at)}
-                  </span>
-                </div>
+
+              <form className="stack-md" onSubmit={handleSaveProfile}>
+                {/* 1. Personal info dropdown */}
+                <section className="accordion-card">
+                  <button
+                    type="button"
+                    className="accordion-trigger"
+                    aria-expanded={openProfileSections.personal}
+                    onClick={() => toggleProfileSection("personal")}
+                  >
+                    <div>
+                      <div className="card-title">Personal info</div>
+                      <div className="card-subtitle">Name, email, headline, and short bio</div>
+                    </div>
+                    <span
+                      className={`accordion-chevron ${
+                        openProfileSections.personal ? "accordion-chevron--open" : ""
+                      }`}
+                      aria-hidden="true"
+                    >
+                      ▾
+                    </span>
+                  </button>
+                  {openProfileSections.personal ? (
+                    <div className="accordion-body form-stack anim-panel" style={{ paddingTop: 14 }}>
+                      <div className="two-col">
+                        <div className="field">
+                          <label htmlFor="profile-name">Full name</label>
+                          <input
+                            id="profile-name"
+                            className="input"
+                            required
+                            minLength={2}
+                            value={profileName}
+                            onChange={(e) => setProfileName(e.target.value)}
+                          />
+                        </div>
+                        <div className="field">
+                          <label htmlFor="profile-email">Email address</label>
+                          <input id="profile-email" className="input" value={user.email} disabled />
+                        </div>
+                      </div>
+                      <div className="field">
+                        <label htmlFor="profile-headline">Headline / Role title</label>
+                        <input
+                          id="profile-headline"
+                          className="input"
+                          maxLength={120}
+                          value={profileData.headline}
+                          onChange={(e) =>
+                            setProfileData({ ...profileData, headline: e.target.value })
+                          }
+                          placeholder="e.g., Retail Operations Analyst"
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="profile-bio">Short bio</label>
+                        <textarea
+                          id="profile-bio"
+                          className="textarea"
+                          style={{ minHeight: 72 }}
+                          maxLength={400}
+                          value={profileData.bio}
+                          onChange={(e) =>
+                            setProfileData({ ...profileData, bio: e.target.value })
+                          }
+                          placeholder="A brief note about the datasets or problems you work on..."
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+                </section>
+
+                {/* 2. Candidate & Analyst personality dropdown */}
+                <section className="accordion-card">
+                  <button
+                    type="button"
+                    className="accordion-trigger"
+                    aria-expanded={openProfileSections.candidate}
+                    onClick={() => toggleProfileSection("candidate")}
+                  >
+                    <div>
+                      <div className="card-title">Candidate & Analyst profile</div>
+                      <div className="card-subtitle">
+                        Role track, experience level, primary goal, and work style
+                      </div>
+                    </div>
+                    <span
+                      className={`accordion-chevron ${
+                        openProfileSections.candidate ? "accordion-chevron--open" : ""
+                      }`}
+                      aria-hidden="true"
+                    >
+                      ▾
+                    </span>
+                  </button>
+                  {openProfileSections.candidate ? (
+                    <div className="accordion-body form-stack anim-panel" style={{ paddingTop: 14 }}>
+                      <div className="two-col">
+                        <div className="field">
+                          <label htmlFor="profile-track">Role / Candidate track</label>
+                          <select
+                            id="profile-track"
+                            className="select"
+                            value={profileData.analyst_track}
+                            onChange={(e) =>
+                              setProfileData({ ...profileData, analyst_track: e.target.value })
+                            }
+                          >
+                            <option value="Data Analyst">Data Analyst</option>
+                            <option value="Candidate / Job Seeker">Candidate / Job Seeker</option>
+                            <option value="Student / Researcher">Student / Researcher</option>
+                            <option value="Business Operations">Business Operations</option>
+                            <option value="Software Developer">Software Developer</option>
+                          </select>
+                        </div>
+
+                        <div className="field">
+                          <label htmlFor="profile-experience">Experience level</label>
+                          <select
+                            id="profile-experience"
+                            className="select"
+                            value={profileData.experience_level}
+                            onChange={(e) =>
+                              setProfileData({ ...profileData, experience_level: e.target.value })
+                            }
+                          >
+                            <option value="Beginner">Beginner</option>
+                            <option value="Intermediate">Intermediate</option>
+                            <option value="Advanced">Advanced</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="two-col">
+                        <div className="field">
+                          <label htmlFor="profile-goal">Primary goal</label>
+                          <select
+                            id="profile-goal"
+                            className="select"
+                            value={profileData.primary_goal}
+                            onChange={(e) =>
+                              setProfileData({ ...profileData, primary_goal: e.target.value })
+                            }
+                          >
+                            <option value="Explore & clean data">Explore & clean data</option>
+                            <option value="Generate Python scripts">Generate Python scripts</option>
+                            <option value="Write SQL queries">Write SQL queries</option>
+                            <option value="Build visual reports">Build visual reports</option>
+                          </select>
+                        </div>
+
+                        <div className="field">
+                          <label htmlFor="profile-style">Personality / Work style</label>
+                          <select
+                            id="profile-style"
+                            className="select"
+                            value={profileData.work_style}
+                            onChange={(e) =>
+                              setProfileData({ ...profileData, work_style: e.target.value })
+                            }
+                          >
+                            <option value="Detail-oriented">Detail-oriented</option>
+                            <option value="Visual thinker">Visual thinker</option>
+                            <option value="Fast explorer">Fast explorer</option>
+                            <option value="Methodical reviewer">Methodical reviewer</option>
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+                </section>
+
+                {/* 3. Analysis & Code preferences dropdown */}
+                <section className="accordion-card">
+                  <button
+                    type="button"
+                    className="accordion-trigger"
+                    aria-expanded={openProfileSections.preferences}
+                    onClick={() => toggleProfileSection("preferences")}
+                  >
+                    <div>
+                      <div className="card-title">Analysis & Code preferences</div>
+                      <div className="card-subtitle">Default code language and answer detail</div>
+                    </div>
+                    <span
+                      className={`accordion-chevron ${
+                        openProfileSections.preferences ? "accordion-chevron--open" : ""
+                      }`}
+                      aria-hidden="true"
+                    >
+                      ▾
+                    </span>
+                  </button>
+                  {openProfileSections.preferences ? (
+                    <div className="accordion-body form-stack anim-panel" style={{ paddingTop: 14 }}>
+                      <div className="two-col">
+                        <div className="field">
+                          <label htmlFor="profile-lang">Default code language</label>
+                          <select
+                            id="profile-lang"
+                            className="select"
+                            value={profileData.preferred_language}
+                            onChange={(e) =>
+                              setProfileData({ ...profileData, preferred_language: e.target.value })
+                            }
+                          >
+                            <option value="python">Python (pandas & matplotlib)</option>
+                            <option value="sql">SQL</option>
+                          </select>
+                        </div>
+
+                        <div className="field">
+                          <label htmlFor="profile-explain">Explanation style</label>
+                          <select
+                            id="profile-explain"
+                            className="select"
+                            value={profileData.explanation_style}
+                            onChange={(e) =>
+                              setProfileData({ ...profileData, explanation_style: e.target.value })
+                            }
+                          >
+                            <option value="Concise">Concise</option>
+                            <option value="Step-by-step">Step-by-step</option>
+                            <option value="Detailed">Detailed</option>
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+                </section>
+
                 <div>
                   <button type="submit" className="btn btn-primary" disabled={savingProfile}>
-                    {savingProfile ? "Saving..." : "Save profile"}
+                    {savingProfile ? "Saving..." : "Save profile changes"}
                   </button>
                 </div>
               </form>
-            </section>
 
-            <section className="card">
-              <div className="card-header">
-                <div>
-                  <h2 className="card-title">Change password</h2>
-                  <p className="card-subtitle">Use a strong password with letters and numbers or symbols.</p>
-                </div>
-              </div>
-              <form className="form-stack" onSubmit={handleChangePassword}>
-                <div className="field">
-                  <label htmlFor="current-password">Current password</label>
-                  <input
-                    id="current-password"
-                    className="input"
-                    type="password"
-                    autoComplete="current-password"
-                    required
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="new-password">New password</label>
-                  <input
-                    id="new-password"
-                    className="input"
-                    type="password"
-                    autoComplete="new-password"
-                    required
-                    minLength={8}
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <button type="submit" className="btn btn-secondary" disabled={savingPassword}>
-                    {savingPassword ? "Updating..." : "Update password"}
-                  </button>
-                </div>
-              </form>
-            </section>
-          </div>
-        ) : activeTab === "history" ? (() => {
+              {/* 4. Security & Password dropdown */}
+              <section className="accordion-card">
+                <button
+                  type="button"
+                  className="accordion-trigger"
+                  aria-expanded={openProfileSections.security}
+                  onClick={() => toggleProfileSection("security")}
+                >
+                  <div>
+                    <div className="card-title">Security & Password</div>
+                    <div className="card-subtitle">
+                      Account role: {user.role} · Joined {formatDateTime(user.created_at)}
+                    </div>
+                  </div>
+                  <span
+                    className={`accordion-chevron ${
+                      openProfileSections.security ? "accordion-chevron--open" : ""
+                    }`}
+                    aria-hidden="true"
+                  >
+                    ▾
+                  </span>
+                </button>
+                {openProfileSections.security ? (
+                  <div className="accordion-body anim-panel" style={{ paddingTop: 14 }}>
+                    <form className="form-stack" onSubmit={handleChangePassword}>
+                      <div className="two-col">
+                        <div className="field">
+                          <label htmlFor="current-password">Current password</label>
+                          <input
+                            id="current-password"
+                            className="input"
+                            type="password"
+                            autoComplete="current-password"
+                            required
+                            value={currentPassword}
+                            onChange={(e) => setCurrentPassword(e.target.value)}
+                          />
+                        </div>
+                        <div className="field">
+                          <label htmlFor="new-password">New password</label>
+                          <input
+                            id="new-password"
+                            className="input"
+                            type="password"
+                            autoComplete="new-password"
+                            required
+                            minLength={8}
+                            value={newPassword}
+                            onChange={(e) => setNewPassword(e.target.value)}
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <button type="submit" className="btn btn-secondary" disabled={savingPassword}>
+                          {savingPassword ? "Updating..." : "Update password"}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                ) : null}
+              </section>
+            </div>
+          );
+        })() : activeTab === "history" ? (() => {
           const analysisHistory = history.filter((item) => item.kind !== "code");
           const codeHistory = history.filter((item) => item.kind === "code");
           const visibleItems = historyTab === "code" ? codeHistory : analysisHistory;

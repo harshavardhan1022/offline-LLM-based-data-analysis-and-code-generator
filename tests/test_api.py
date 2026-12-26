@@ -297,3 +297,51 @@ def test_sandboxed_code_runner_allows_analysis_and_blocks_unsafe_code(client: Te
         )
         assert bad_resp.status_code == 400, f"Expected block for: {bad_code}"
 
+
+def test_profile_photo_and_structured_profile_persistence(client: TestClient):
+    _setup_admin(client)
+    client.post("/api/auth/logout", headers=CSRF)
+    _register_user(client, "profile@local.test")
+
+    # Save structured profile data
+    upd = client.patch(
+        "/api/auth/profile",
+        headers=CSRF,
+        json={
+            "full_name": "Sam Analyst",
+            "profile_data": {
+                "headline": "Lead Data Analyst",
+                "bio": "Exploring sales data locally.",
+                "analyst_track": "Candidate / Job Seeker",
+                "experience_level": "Advanced",
+                "primary_goal": "Generate Python scripts",
+                "work_style": "Visual thinker",
+                "preferred_language": "sql",
+                "explanation_style": "Step-by-step",
+            },
+        },
+    )
+    assert upd.status_code == 200, upd.text
+    user = upd.json()["user"]
+    assert user["full_name"] == "Sam Analyst"
+    assert user["profile_data"]["analyst_track"] == "Candidate / Job Seeker"
+    assert user["profile_data"]["preferred_language"] == "sql"
+
+    # Upload and retrieve profile photo
+    png_bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"
+    up_resp = client.post(
+        "/api/auth/avatar",
+        headers=CSRF,
+        files={"file": ("avatar.png", io.BytesIO(png_bytes), "image/png")},
+    )
+    assert up_resp.status_code == 200, up_resp.text
+    assert up_resp.json()["user"]["avatar_url"]
+
+    get_resp = client.get("/api/auth/avatar")
+    assert get_resp.status_code == 200
+    assert get_resp.content == png_bytes
+
+    del_resp = client.delete("/api/auth/avatar", headers=CSRF)
+    assert del_resp.status_code == 200
+    assert del_resp.json()["user"]["avatar_url"] is None
+

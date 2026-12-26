@@ -37,6 +37,7 @@ class Settings:
     data_dir: Path
     db_path: Path
     uploads_dir: Path
+    avatars_dir: Path
     frontend_dist_dir: Path
     ollama_url: str
     ollama_default_model: str
@@ -63,6 +64,7 @@ def load_settings(data_dir_override: Path | None = None) -> Settings:
         data_dir = (PROJECT_ROOT / data_dir).resolve()
 
     uploads_dir = data_dir / "uploads"
+    avatars_dir = data_dir / "avatars"
     db_path = data_dir / "local_data_analyst.db"
     frontend_dist_dir = PROJECT_ROOT / "frontend" / "dist"
 
@@ -72,6 +74,7 @@ def load_settings(data_dir_override: Path | None = None) -> Settings:
         data_dir=data_dir,
         db_path=db_path,
         uploads_dir=uploads_dir,
+        avatars_dir=avatars_dir,
         frontend_dist_dir=frontend_dist_dir,
         ollama_url=os.getenv("OLLAMA_URL", "http://localhost:11434").strip().rstrip("/")
         or "http://localhost:11434",

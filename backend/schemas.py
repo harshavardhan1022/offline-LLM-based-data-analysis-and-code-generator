@@ -24,8 +24,20 @@ class LoginRequest(BaseModel):
     password: str = Field(..., min_length=1, max_length=128)
 
 
+class ProfileData(BaseModel):
+    headline: str = Field(default="", max_length=120)
+    bio: str = Field(default="", max_length=400)
+    analyst_track: str = Field(default="Data Analyst", max_length=60)
+    experience_level: str = Field(default="Intermediate", max_length=40)
+    primary_goal: str = Field(default="Explore & clean data", max_length=80)
+    work_style: str = Field(default="Detail-oriented", max_length=60)
+    preferred_language: str = Field(default="python", max_length=20)
+    explanation_style: str = Field(default="Concise", max_length=40)
+
+
 class ProfileUpdateRequest(BaseModel):
     full_name: str = Field(..., min_length=2, max_length=100)
+    profile_data: ProfileData | None = None
 
 
 class PasswordChangeRequest(BaseModel):
