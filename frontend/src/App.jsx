@@ -94,23 +94,25 @@ export function App() {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  const runAuthTransition = (portal, label, afterSwap) => {
+  const runAuthTransition = (mode, portal, label, afterSwap) => {
     if (transitionTimer.current) window.clearTimeout(transitionTimer.current);
     if (prefersReducedMotion()) {
       afterSwap();
       return;
     }
-    setTransition({ portal, label });
+    const totalMs = mode === "logout" ? 1380 : 1080;
+    const swapAtMs = mode === "logout" ? 680 : 480;
+    setTransition({ mode, portal, label });
     window.setTimeout(() => {
       afterSwap();
-    }, 170);
+    }, swapAtMs);
     transitionTimer.current = window.setTimeout(() => {
       setTransition(null);
-    }, 430);
+    }, totalMs);
   };
 
   const handleSetupComplete = (createdAdmin) => {
-    runAuthTransition("admin", "Preparing admin dashboard...", () => {
+    runAuthTransition("login", "admin", "Preparing admin dashboard...", () => {
       setNeedsSetup(false);
       setUser(createdAdmin);
       window.history.replaceState({}, "", "/admin");
@@ -122,7 +124,7 @@ export function App() {
       portal === "admin"
         ? "Opening administrator console..."
         : "Opening your workspace...";
-    runAuthTransition(portal, label, () => {
+    runAuthTransition("login", portal, label, () => {
       setUser(authenticatedUser);
       window.history.replaceState({}, "", portal === "admin" ? "/admin" : "/");
     });
@@ -135,7 +137,7 @@ export function App() {
     } catch {
       // Clear local state regardless
     }
-    runAuthTransition(portal, "Signing out...", () => {
+    runAuthTransition("logout", portal, "Signing out...", () => {
       setUser(null);
       setAuthPortal(portal);
       window.history.replaceState({}, "", portal === "admin" ? "/admin" : "/");

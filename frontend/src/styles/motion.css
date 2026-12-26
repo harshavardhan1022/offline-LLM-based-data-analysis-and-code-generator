@@ -42,22 +42,18 @@
   }
 }
 
-@keyframes lda-veil-sweep {
+@keyframes lda-veil-fade {
   0% {
     opacity: 0;
-    transform: scaleY(0.06);
   }
-  38% {
-    opacity: 0.96;
-    transform: scaleY(1);
+  16% {
+    opacity: 1;
   }
-  72% {
-    opacity: 0.96;
-    transform: scaleY(1);
+  84% {
+    opacity: 1;
   }
   100% {
     opacity: 0;
-    transform: scaleY(1);
   }
 }
 
@@ -125,52 +121,36 @@
   place-items: center;
   pointer-events: none;
   background: color-mix(in srgb, var(--bg) 94%, transparent);
-  backdrop-filter: blur(8px);
-  transform-origin: bottom center;
-  animation: lda-veil-sweep 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  backdrop-filter: blur(10px);
 }
 
-.auth-transition-card {
+.auth-transition-veil--login {
+  animation: lda-veil-fade 1080ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.auth-transition-veil--logout {
+  animation: lda-veil-fade 1380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.auth-transition-stage {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 24px 32px;
+  gap: 4px;
+  padding: 18px 24px;
   border-radius: var(--radius-lg);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-md);
 }
 
-.auth-transition-card--admin {
-  border-color: var(--admin-accent-border);
-}
-
-.auth-transition-bar {
-  width: 140px;
-  height: 3px;
-  border-radius: 999px;
-  background: var(--bg-subtle);
-  overflow: hidden;
-}
-
-.auth-transition-bar > span {
+.auth-transition-canvas {
   display: block;
-  width: 100%;
-  height: 100%;
-  background: var(--accent);
-  transform-origin: left center;
-  animation: lda-accent-line 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.auth-transition-card--admin .auth-transition-bar > span {
-  background: var(--admin-accent);
+  max-width: 90vw;
 }
 
 .auth-transition-label {
   font-size: 14px;
   font-weight: 560;
-  color: var(--text);
+  letter-spacing: 0.01em;
+  color: var(--text-secondary);
 }
 
 /* Respect reduced motion preferences strictly */
@@ -182,7 +162,8 @@
   .dialog-card,
   .toast,
   .auth-transition-veil,
-  .auth-transition-bar > span {
+  .auth-transition-veil--login,
+  .auth-transition-veil--logout {
     animation-duration: 1ms !important;
     animation-delay: 0ms !important;
     transform: none !important;
