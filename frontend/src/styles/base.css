@@ -675,6 +675,21 @@ p {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: 16px 18px;
+  text-align: left;
+  transition: border-color 140ms ease, background-color 140ms ease, transform 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.kpi-card--interactive {
+  cursor: pointer;
+  width: 100%;
+}
+
+.kpi-card--interactive:hover {
+  border-color: var(--accent);
+  background: var(--surface-elevated);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
 }
 
 .kpi-label {
@@ -935,6 +950,48 @@ tbody tr:hover {
   align-items: center;
   gap: 10px;
   font-size: 12.5px;
+  padding: 4px 6px;
+  margin: 0 -6px;
+  border-radius: 6px;
+  transition: background-color 120ms ease;
+}
+
+.chart-row--interactive {
+  cursor: pointer;
+}
+
+.chart-row--hovered {
+  background: var(--bg-subtle);
+}
+
+.chart-row--hovered .chart-fill {
+  background: var(--accent-hover);
+}
+
+.chart-row--hovered .chart-label,
+.chart-row--hovered .chart-value {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.sortable-th {
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.sortable-th:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.interactive-tr {
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.interactive-tr:hover {
+  background: var(--accent-soft) !important;
 }
 
 .chart-label {

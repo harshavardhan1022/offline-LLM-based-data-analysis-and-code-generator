@@ -58,6 +58,12 @@ export function UserWorkspace({
   const [selectedModel, setSelectedModel] = useState("");
   const [includeSample, setIncludeSample] = useState(true);
 
+  // Preview table sorting & filtering
+  const [previewSort, setPreviewSort] = useState({ column: null, dir: "asc" });
+  const [previewFilter, setPreviewFilter] = useState("");
+  const columnProfileRef = useRef(null);
+  const previewTableRef = useRef(null);
+
   // Ask tab
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
@@ -318,6 +324,48 @@ export function UserWorkspace({
 
   const activeDataset = detail?.dataset || null;
   const profile = detail?.profile || null;
+
+  const jumpToQuestion = (promptText) => {
+    setQuestion(promptText);
+    setActiveTab("ask");
+  };
+
+  const togglePreviewSort = (colName) => {
+    setPreviewSort((prev) => {
+      if (prev.column === colName) {
+        return { column: colName, dir: prev.dir === "asc" ? "desc" : "asc" };
+      }
+      return { column: colName, dir: "asc" };
+    });
+  };
+
+  const displayedPreviewRows = React.useMemo(() => {
+    if (!profile?.preview_rows) return [];
+    let rows = profile.preview_rows;
+    const q = previewFilter.trim().toLowerCase();
+    if (q) {
+      rows = rows.filter((row) =>
+        profile.preview_columns.some((col) =>
+          String(row[col] ?? "").toLowerCase().includes(q)
+        )
+      );
+    }
+    if (previewSort.column) {
+      const col = previewSort.column;
+      const mult = previewSort.dir === "asc" ? 1 : -1;
+      rows = [...rows].sort((a, b) => {
+        const va = a[col];
+        const vb = b[col];
+        if (va === null || va === undefined) return 1;
+        if (vb === null || vb === undefined) return -1;
+        if (typeof va === "number" && typeof vb === "number") {
+          return (va - vb) * mult;
+        }
+        return String(va).localeCompare(String(vb), undefined, { numeric: true }) * mult;
+      });
+    }
+    return rows;
+  }, [profile, previewFilter, previewSort]);
 
   return (
     <div className="app-shell anim-workspace-enter">
@@ -831,48 +879,83 @@ export function UserWorkspace({
               ) : activeTab === "data" ? (
                 <>
                   <section className="kpi-grid">
-                    <div className="kpi-card">
+                    <button
+                      type="button"
+                      className="kpi-card kpi-card--interactive"
+                      onClick={() => previewTableRef.current?.scrollIntoView({ behavior: "smooth" })}
+                      title="Jump to data preview table"
+                    >
                       <div className="kpi-label">Rows</div>
                       <div className="kpi-value">{profile.row_count.toLocaleString()}</div>
-                      <div className="kpi-note">{activeDataset.file_format.toUpperCase()} file</div>
-                    </div>
-                    <div className="kpi-card">
+                      <div className="kpi-note">{activeDataset.file_format.toUpperCase()} · Click to preview</div>
+                    </button>
+                    <button
+                      type="button"
+                      className="kpi-card kpi-card--interactive"
+                      onClick={() => columnProfileRef.current?.scrollIntoView({ behavior: "smooth" })}
+                      title="Jump to column profile"
+                    >
                       <div className="kpi-label">Columns</div>
                       <div className="kpi-value">{profile.column_count}</div>
                       <div className="kpi-note">
-                        {profile.columns.filter((c) => c.kind === "numeric").length} numeric
+                        {profile.columns.filter((c) => c.kind === "numeric").length} numeric · Click to inspect
                       </div>
-                    </div>
-                    <div className="kpi-card">
+                    </button>
+                    <button
+                      type="button"
+                      className="kpi-card kpi-card--interactive"
+                      onClick={() => jumpToQuestion("Which columns have missing values?")}
+                      title="Ask about missing values"
+                    >
                       <div className="kpi-label">Missing cells</div>
                       <div className="kpi-value">{profile.missing_cell_count.toLocaleString()}</div>
                       <div className="kpi-note">
-                        {profile.missing_cell_count === 0 ? "Complete table" : "Review before modeling"}
+                        {profile.missing_cell_count === 0 ? "Complete table · Click to check" : "Click to inspect"}
                       </div>
-                    </div>
-                    <div className="kpi-card">
+                    </button>
+                    <button
+                      type="button"
+                      className="kpi-card kpi-card--interactive"
+                      onClick={() => jumpToQuestion("Are there duplicate rows or unusual gaps?")}
+                      title="Ask about duplicate rows"
+                    >
                       <div className="kpi-label">Duplicate rows</div>
                       <div className="kpi-value">{profile.duplicate_rows.toLocaleString()}</div>
-                      <div className="kpi-note">{formatBytes(activeDataset.file_size_bytes)} on disk</div>
-                    </div>
+                      <div className="kpi-note">{formatBytes(activeDataset.file_size_bytes)} · Click to check</div>
+                    </button>
                   </section>
 
                   {profile.charts.length > 0 ? (
                     <section className="stack-md">
-                      <h2 style={{ fontSize: 17 }}>Quick visual summary</h2>
+                      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                        <h2 style={{ fontSize: 17 }}>Quick visual summary</h2>
+                        <span className="muted" style={{ fontSize: 12.5 }}>
+                          Hover bars for exact percentages · Click any bar to ask about it
+                        </span>
+                      </div>
                       <div className="chart-grid">
                         {profile.charts.map((chart) => (
-                          <DataChart key={chart.id} chart={chart} />
+                          <DataChart
+                            key={chart.id}
+                            chart={chart}
+                            onSelectBar={(colName, item) =>
+                              jumpToQuestion(
+                                `Explain what "${item.label}" (${item.value} rows) means in the ${colName} column.`
+                              )
+                            }
+                          />
                         ))}
                       </div>
                     </section>
                   ) : null}
 
-                  <section className="card">
+                  <section className="card" ref={columnProfileRef}>
                     <div className="card-header">
                       <div>
                         <h2 className="card-title">Column profile</h2>
-                        <p className="card-subtitle">Detected types, missing counts, and unique values.</p>
+                        <p className="card-subtitle">
+                          Detected types, missing counts, and unique values. Click any column row to ask about it.
+                        </p>
                       </div>
                     </div>
                     <div className="table-wrap">
@@ -888,7 +971,14 @@ export function UserWorkspace({
                         </thead>
                         <tbody>
                           {profile.columns.map((col) => (
-                            <tr key={col.name}>
+                            <tr
+                              key={col.name}
+                              className="interactive-tr"
+                              onClick={() =>
+                                jumpToQuestion(`Summarize the "${col.name}" column and any notable patterns.`)
+                              }
+                              title={`Click to ask about ${col.name}`}
+                            >
                               <td className="mono" style={{ fontWeight: 600 }}>
                                 {col.name}
                               </td>
@@ -920,7 +1010,7 @@ export function UserWorkspace({
                       <div className="card-header">
                         <div>
                           <h2 className="card-title">Numeric summary statistics</h2>
-                          <p className="card-subtitle">Computed locally with pandas and NumPy.</p>
+                          <p className="card-subtitle">Computed locally with pandas and NumPy. Click a row to ask about it.</p>
                         </div>
                       </div>
                       <div className="table-wrap">
@@ -937,7 +1027,14 @@ export function UserWorkspace({
                           </thead>
                           <tbody>
                             {profile.numeric_summary.map((s) => (
-                              <tr key={s.column}>
+                              <tr
+                                key={s.column}
+                                className="interactive-tr"
+                                onClick={() =>
+                                  jumpToQuestion(`Analyze the distribution and outliers of "${s.column}".`)
+                                }
+                                title={`Click to ask about ${s.column}`}
+                              >
                                 <td className="mono" style={{ fontWeight: 600 }}>
                                   {s.column}
                                 </td>
@@ -954,28 +1051,48 @@ export function UserWorkspace({
                     </section>
                   ) : null}
 
-                  <section className="card">
-                    <div className="card-header">
+                  <section className="card" ref={previewTableRef}>
+                    <div className="card-header" style={{ flexWrap: "wrap" }}>
                       <div>
                         <h2 className="card-title">Data preview</h2>
                         <p className="card-subtitle">
                           {profile.preview_truncated
-                            ? `Showing the first ${profile.preview_rows.length} of ${profile.row_count.toLocaleString()} rows.`
-                            : `Showing all ${profile.preview_rows.length} rows.`}
+                            ? `Showing ${displayedPreviewRows.length} of the first ${profile.preview_rows.length} rows (${profile.row_count.toLocaleString()} total). Click any header to sort.`
+                            : `Showing ${displayedPreviewRows.length} of ${profile.preview_rows.length} rows. Click any header to sort.`}
                         </p>
                       </div>
+                      <input
+                        type="search"
+                        className="input"
+                        style={{ maxWidth: 240, padding: "7px 10px", fontSize: 13 }}
+                        placeholder="Filter preview rows..."
+                        aria-label="Filter preview rows"
+                        value={previewFilter}
+                        onChange={(e) => setPreviewFilter(e.target.value)}
+                      />
                     </div>
                     <div className="table-wrap">
                       <table>
                         <thead>
                           <tr>
-                            {profile.preview_columns.map((col) => (
-                              <th key={col}>{col}</th>
-                            ))}
+                            {profile.preview_columns.map((col) => {
+                              const sorted = previewSort.column === col;
+                              return (
+                                <th
+                                  key={col}
+                                  className="sortable-th"
+                                  onClick={() => togglePreviewSort(col)}
+                                  title={`Sort by ${col}`}
+                                >
+                                  {col}{" "}
+                                  {sorted ? (previewSort.dir === "asc" ? "↑" : "↓") : ""}
+                                </th>
+                              );
+                            })}
                           </tr>
                         </thead>
                         <tbody>
-                          {profile.preview_rows.map((row, idx) => (
+                          {displayedPreviewRows.map((row, idx) => (
                             <tr key={idx}>
                               {profile.preview_columns.map((col) => (
                                 <td key={col} className="mono" style={{ fontSize: 12.5 }}>
