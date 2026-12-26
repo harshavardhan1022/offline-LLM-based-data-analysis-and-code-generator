@@ -1,0 +1,250 @@
+"""End-to-end API tests covering setup, auth, authorization, uploads, fallbacks, and admin privacy."""
+
+from __future__ import annotations
+
+import io
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.main import create_app
+
+CSRF = {"X-Requested-With": "LocalDataAnalyst"}
+
+
+@pytest.fixture()
+def client(tmp_path: Path):
+    app = create_app(data_dir_override=tmp_path / "data")
+    with TestClient(app) as tc:
+        yield tc
+
+
+def _setup_admin(client: TestClient, email: str = "admin@local.test", password: str = "AdminPass123!") -> None:
+    resp = client.post(
+        "/api/auth/setup",
+        headers=CSRF,
+        json={"full_name": "Ada Admin", "email": email, "password": password},
+    )
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["user"]["role"] == "admin"
+    assert resp.json()["user"]["portal"] == "admin"
+
+
+def _register_user(client: TestClient, email: str, password: str = "UserPass123!", name: str = "Sam User") -> None:
+    resp = client.post(
+        "/api/auth/register",
+        headers=CSRF,
+        json={"full_name": name, "email": email, "password": password},
+    )
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["user"]["role"] == "user"
+
+
+def test_first_run_setup_and_lock(client: TestClient):
+    status_resp = client.get("/api/auth/status")
+    assert status_resp.status_code == 200
+    assert status_resp.json()["needs_setup"] is True
+
+    # Setup without CSRF header must be blocked
+    bad_csrf = client.post(
+        "/api/auth/setup",
+        json={"full_name": "No Csrf", "email": "admin@local.test", "password": "AdminPass123!"},
+    )
+    assert bad_csrf.status_code == 403
+
+    _setup_admin(client)
+
+    # Re-running setup must fail with 409
+    again = client.post(
+        "/api/auth/setup",
+        headers=CSRF,
+        json={"full_name": "Second Admin", "email": "admin2@local.test", "password": "AdminPass123!"},
+    )
+    assert again.status_code == 409
+
+    # Logout and verify status
+    out = client.post("/api/auth/logout", headers=CSRF)
+    assert out.status_code == 200
+    after = client.get("/api/auth/status").json()
+    assert after["needs_setup"] is False
+    assert after["authenticated"] is False
+
+
+def test_role_separation_and_admin_privacy(client: TestClient):
+    _setup_admin(client)
+    client.post("/api/auth/logout", headers=CSRF)
+
+    # User registers and uploads private dataset
+    _register_user(client, "alice@local.test")
+    csv_bytes = b"region,secret_note,revenue\nNorth,PRIVATE_TOKEN_XYZ,1200\nSouth,ANOTHER_SECRET,800\n"
+    upload_resp = client.post(
+        "/api/datasets/upload",
+        headers=CSRF,
+        files={"file": ("private_sales.csv", io.BytesIO(csv_bytes), "text/csv")},
+    )
+    assert upload_resp.status_code == 201, upload_resp.text
+    dataset_id = upload_resp.json()["dataset"]["id"]
+
+    # Regular user must be denied admin endpoints
+    assert client.get("/api/admin/overview").status_code == 403
+    assert client.get("/api/admin/users").status_code == 403
+    assert client.get("/api/admin/audit").status_code == 403
+
+    # Regular user must be denied admin login portal
+    client.post("/api/auth/logout", headers=CSRF)
+    denied_admin_login = client.post(
+        "/api/auth/admin/login",
+        headers=CSRF,
+        json={"email": "alice@local.test", "password": "UserPass123!"},
+    )
+    assert denied_admin_login.status_code == 403
+
+    # Register Bob and verify owner isolation
+    _register_user(client, "bob@local.test", name="Bob User")
+    assert client.get(f"/api/datasets/{dataset_id}").status_code == 404
+    assert client.delete(f"/api/datasets/{dataset_id}", headers=CSRF).status_code == 404
+
+    # Sign in as admin and verify dataset contents & password hashes are NEVER exposed
+    client.post("/api/auth/logout", headers=CSRF)
+    admin_login = client.post(
+        "/api/auth/admin/login",
+        headers=CSRF,
+        json={"email": "admin@local.test", "password": "AdminPass123!"},
+    )
+    assert admin_login.status_code == 200
+
+    overview_text = client.get("/api/admin/overview").text
+    users_resp = client.get("/api/admin/users")
+    audit_text = client.get("/api/admin/audit").text
+
+    assert "PRIVATE_TOKEN_XYZ" not in overview_text
+    assert "PRIVATE_TOKEN_XYZ" not in users_resp.text
+    assert "PRIVATE_TOKEN_XYZ" not in audit_text
+    assert "password_hash" not in users_resp.text
+    assert "scrypt$" not in users_resp.text
+
+    # Admin cannot deactivate self
+    admin_id = admin_login.json()["user"]["id"]
+    self_deact = client.patch(
+        f"/api/admin/users/{admin_id}",
+        headers=CSRF,
+        json={"is_active": False},
+    )
+    assert self_deact.status_code == 400
+
+
+def test_upload_validation_analysis_and_ollama_fallback(client: TestClient):
+    _setup_admin(client)
+    # Point Ollama URL at an unused local port so fallback is deterministic & fast
+    patch_resp = client.patch(
+        "/api/admin/settings",
+        headers=CSRF,
+        json={"ollama_url": "http://127.0.0.1:19999", "ollama_default_model": "llama3.2"},
+    )
+    assert patch_resp.status_code == 200
+    client.post("/api/auth/logout", headers=CSRF)
+
+    _register_user(client, "analyst@local.test")
+
+    # Unsupported extension rejected
+    bad_ext = client.post(
+        "/api/datasets/upload",
+        headers=CSRF,
+        files={"file": ("script.exe", io.BytesIO(b"nope"), "application/octet-stream")},
+    )
+    assert bad_ext.status_code == 400
+
+    # Empty file rejected
+    empty_resp = client.post(
+        "/api/datasets/upload",
+        headers=CSRF,
+        files={"file": ("empty.csv", io.BytesIO(b""), "text/csv")},
+    )
+    assert empty_resp.status_code == 400
+
+    # Sample dataset upload works
+    sample_resp = client.post("/api/datasets/sample", headers=CSRF)
+    assert sample_resp.status_code == 201, sample_resp.text
+    ds_id = sample_resp.json()["dataset"]["id"]
+    profile = sample_resp.json()["profile"]
+    assert profile["row_count"] == 20
+    assert profile["missing_cell_count"] == 1
+
+    # Ask question falls back to local summary when Ollama is unavailable
+    ask_resp = client.post(
+        "/api/analysis/ask",
+        headers=CSRF,
+        json={"dataset_id": ds_id, "question": "Which columns have missing values?"},
+    )
+    assert ask_resp.status_code == 200, ask_resp.text
+    analysis = ask_resp.json()["analysis"]
+    assert analysis["source"] == "local_summary"
+    assert "customer_satisfaction" in analysis["response_text"]
+    assert analysis["ollama_notice"]
+
+    # Code generation falls back to safe starter Python code & supports download
+    code_resp = client.post(
+        "/api/analysis/generate-code",
+        headers=CSRF,
+        json={
+            "dataset_id": ds_id,
+            "goal": "Summarize revenue by region",
+            "language": "python",
+        },
+    )
+    assert code_resp.status_code == 200, code_resp.text
+    code_item = code_resp.json()["analysis"]
+    assert code_item["source"] == "template"
+    assert "import pandas as pd" in code_item["generated_code"]
+
+    dl_resp = client.get(f"/api/analysis/{code_item['id']}/download")
+    assert dl_resp.status_code == 200
+    assert "import pandas as pd" in dl_resp.text
+    assert "attachment;" in dl_resp.headers["content-disposition"]
+
+    # SQL template works too
+    sql_resp = client.post(
+        "/api/analysis/generate-code",
+        headers=CSRF,
+        json={"dataset_id": ds_id, "goal": "Group revenue by region", "language": "sql"},
+    )
+    assert sql_resp.status_code == 200
+    assert "SELECT" in sql_resp.json()["analysis"]["generated_code"]
+
+    # History contains all 3 items
+    hist_resp = client.get("/api/analysis/history")
+    assert hist_resp.status_code == 200
+    assert len(hist_resp.json()["history"]) == 3
+
+
+def test_admin_deactivate_blocks_user_session(client: TestClient):
+    _setup_admin(client)
+    client.post("/api/auth/logout", headers=CSRF)
+
+    _register_user(client, "temp@local.test")
+    user_id = client.get("/api/auth/me").json()["user"]["id"]
+    client.post("/api/auth/logout", headers=CSRF)
+
+    # Admin deactivates user
+    client.post(
+        "/api/auth/admin/login",
+        headers=CSRF,
+        json={"email": "admin@local.test", "password": "AdminPass123!"},
+    )
+    deact = client.patch(
+        f"/api/admin/users/{user_id}",
+        headers=CSRF,
+        json={"is_active": False},
+    )
+    assert deact.status_code == 200
+    assert deact.json()["user"]["is_active"] is False
+    client.post("/api/auth/logout", headers=CSRF)
+
+    # Deactivated user cannot sign in
+    blocked = client.post(
+        "/api/auth/login",
+        headers=CSRF,
+        json={"email": "temp@local.test", "password": "UserPass123!"},
+    )
+    assert blocked.status_code == 403

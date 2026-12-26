@@ -1,0 +1,21 @@
+date,region,product,channel,units_sold,unit_price,revenue,customer_satisfaction
+2025-01-10,North,Desk Lamp,Direct,42,48.00,2016.00,4.6
+2025-01-15,South,Ergo Chair,Online,18,295.00,5310.00,4.8
+2025-01-22,East,Notebook Set,Retail,120,16.50,1980.00,4.4
+2025-02-03,West,Standing Desk,Direct,9,540.00,4860.00,4.7
+2025-02-14,North,Ergo Chair,Online,24,295.00,7080.00,4.5
+2025-02-20,South,Desk Lamp,Retail,55,48.00,2640.00,4.2
+2025-03-04,East,Standing Desk,Online,11,540.00,5940.00,4.9
+2025-03-11,West,Notebook Set,Direct,95,16.50,1567.50,4.1
+2025-03-19,North,Monitor Arm,Online,31,115.00,3565.00,4.6
+2025-03-27,South,Monitor Arm,Direct,22,115.00,2530.00,
+2025-04-08,East,Desk Lamp,Online,63,48.00,3024.00,4.7
+2025-04-16,West,Ergo Chair,Retail,15,295.00,4425.00,4.3
+2025-04-25,North,Notebook Set,Online,140,16.50,2310.00,4.5
+2025-05-05,South,Standing Desk,Direct,14,540.00,7560.00,4.9
+2025-05-18,East,Monitor Arm,Retail,27,115.00,3105.00,4.4
+2025-05-29,West,Desk Lamp,Direct,49,48.00,2352.00,4.6
+2025-06-07,North,Standing Desk,Online,12,540.00,6480.00,4.8
+2025-06-14,South,Notebook Set,Retail,110,16.50,1815.00,4.0
+2025-06-21,East,Ergo Chair,Direct,20,295.00,5900.00,4.7
+2025-06-28,West,Monitor Arm,Online,35,115.00,4025.00,4.8

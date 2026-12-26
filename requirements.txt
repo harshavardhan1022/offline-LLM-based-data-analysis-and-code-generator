@@ -1,0 +1,13 @@
+# Backend (Python 3.10+)
+fastapi==0.143.0
+uvicorn==0.54.0
+pydantic==2.14.0
+python-dotenv==1.2.4
+python-multipart==0.0.32
+pandas==3.0.6
+numpy==2.5.3
+openpyxl==3.1.5
+httpx==0.28.1
+
+# Testing
+pytest==9.1.1

@@ -1,0 +1,209 @@
+import React, { useState } from "react";
+import { BrandMark } from "../components/BrandMark";
+import { ThemeToggle } from "../components/ThemeToggle";
+import { IconAlert, IconCheck, IconLock } from "../components/Icons";
+import { apiRequest } from "../lib/api";
+
+export function UserAuthPage({
+  theme,
+  onToggleTheme,
+  allowRegistration,
+  maintenanceNotice,
+  onAuthenticated,
+  onOpenAdminLogin,
+}) {
+  const [mode, setMode] = useState("login");
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const switchMode = (nextMode) => {
+    setMode(nextMode);
+    setError("");
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setError("");
+    setSubmitting(true);
+    try {
+      const endpoint = mode === "register" ? "/api/auth/register" : "/api/auth/login";
+      const body =
+        mode === "register"
+          ? { full_name: fullName.trim(), email: email.trim(), password }
+          : { email: email.trim(), password };
+      const data = await apiRequest(endpoint, { method: "POST", body });
+      onAuthenticated(data.user, "user");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="auth-page">
+      <header className="auth-header">
+        <BrandMark subtitle="Local-first data workspace" />
+        <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+      </header>
+
+      <main id="main-content" className="auth-main anim-auth-enter">
+        <section className="auth-intro">
+          <h1>Explore your data privately on your own machine.</h1>
+          <p>
+            Upload spreadsheets or tables, read clear summaries, ask questions in plain language,
+            and generate Python or SQL analysis code to review and download.
+          </p>
+          <ul className="feature-list">
+            <li>
+              <span className="feature-dot">
+                <IconCheck size={13} />
+              </span>
+              <span>Your uploaded files stay inside local storage on this computer.</span>
+            </li>
+            <li>
+              <span className="feature-dot">
+                <IconCheck size={13} />
+              </span>
+              <span>Built-in previews, statistics, and starter code work even without Ollama.</span>
+            </li>
+            <li>
+              <span className="feature-dot">
+                <IconCheck size={13} />
+              </span>
+              <span>Generated code is displayed for review and is never executed by the app.</span>
+            </li>
+          </ul>
+        </section>
+
+        <section className="auth-card" aria-labelledby="user-auth-heading">
+          <h2 id="user-auth-heading">
+            {mode === "register" ? "Create an account" : "Welcome back"}
+          </h2>
+          <p className="muted" style={{ fontSize: 13.5 }}>
+            {mode === "register"
+              ? "Set up a personal workspace to keep your datasets and history organized."
+              : "Sign in to open your datasets, summaries, and saved analysis history."}
+          </p>
+
+          {maintenanceNotice ? (
+            <div className="banner banner--warning" role="status" style={{ marginTop: 14 }}>
+              <IconAlert size={16} />
+              <span>{maintenanceNotice}</span>
+            </div>
+          ) : null}
+
+          {allowRegistration ? (
+            <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
+              <button
+                type="button"
+                role="tab"
+                className="auth-tab"
+                aria-selected={mode === "login"}
+                onClick={() => switchMode("login")}
+              >
+                Sign in
+              </button>
+              <button
+                type="button"
+                role="tab"
+                className="auth-tab"
+                aria-selected={mode === "register"}
+                onClick={() => switchMode("register")}
+              >
+                Create account
+              </button>
+            </div>
+          ) : (
+            <div className="banner banner--info" style={{ margin: "16px 0" }}>
+              <IconLock size={15} />
+              <span>Self-registration is currently turned off by the administrator.</span>
+            </div>
+          )}
+
+          {error ? (
+            <div className="banner banner--error" role="alert" style={{ marginBottom: 14 }}>
+              <IconAlert size={16} />
+              <span>{error}</span>
+            </div>
+          ) : null}
+
+          <form className="form-stack" onSubmit={handleSubmit}>
+            {mode === "register" && allowRegistration ? (
+              <div className="field">
+                <label htmlFor="user-name">Full name</label>
+                <input
+                  id="user-name"
+                  className="input"
+                  type="text"
+                  autoComplete="name"
+                  required
+                  minLength={2}
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Sam Patel"
+                />
+              </div>
+            ) : null}
+
+            <div className="field">
+              <label htmlFor="user-email">Email address</label>
+              <input
+                id="user-email"
+                className="input"
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="user-password">Password</label>
+              <input
+                id="user-password"
+                className="input"
+                type="password"
+                autoComplete={mode === "register" ? "new-password" : "current-password"}
+                required
+                minLength={mode === "register" ? 8 : 1}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              {mode === "register" ? (
+                <span className="field-hint">
+                  Use at least 8 characters with a letter and a number or symbol.
+                </span>
+              ) : null}
+            </div>
+
+            <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
+              {submitting ? <span className="spinner" aria-hidden="true" /> : null}
+              <span>
+                {submitting
+                  ? mode === "register"
+                    ? "Creating account..."
+                    : "Signing in..."
+                  : mode === "register"
+                  ? "Create account"
+                  : "Sign in"}
+              </span>
+            </button>
+          </form>
+
+          <div className="auth-footer-link">
+            <span>Managing this instance?</span>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenAdminLogin}>
+              Administrator sign-in
+            </button>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}
